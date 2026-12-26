@@ -237,8 +237,11 @@ def main() -> None:
         run_verify(target, py_exe)
 
     print("\n✅ Our Live 安装完成！")
-    print(f"   插件目录：{target}")
-    print("   下一步：重启 Antigravity（或在插件管理中刷新/启用 our-live），即可开启跨对话长期记忆。")
+    print(f"   安装目录：{target}")
+    print("   - Antigravity 用户：重启 Antigravity（或在插件管理中刷新/启用 our-live）即可生效。")
+    print("   - 其他 MCP 客户端（Claude / Cursor / Codex / DeepSeek Harness / Cherry Studio 等）：")
+    print("     可直接将以下标准 MCP 配置复制到对应客户端，并把 rules/AGENTS.md 加入系统提示词/规则：\n")
+    print((target / "mcp_config.json").read_text(encoding="utf-8").strip())
 
 
 if __name__ == "__main__":
