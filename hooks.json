@@ -1,0 +1,11 @@
+{
+  "our-live-session-recall": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": ".venv/bin/python -X utf8 server/session_hook.py",
+        "timeout": 10
+      }
+    ]
+  }
+}

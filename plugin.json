@@ -1,0 +1,20 @@
+{
+  "name": "our-live",
+  "displayName": "Our Live",
+  "version": "1.0.0",
+  "description": "Local brain-inspired persistent memory plugin for Antigravity with Ebbinghaus forgetting curve, offline INT8 ONNX Chinese semantic + BM25 hybrid recall, and sleep consolidation.",
+  "author": {
+    "name": "linzhong-ai",
+    "url": "https://github.com/linzhong-ai"
+  },
+  "homepage": "https://github.com/linzhong-ai/our-live",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/linzhong-ai/our-live.git"
+  },
+  "suggestedPrompts": [
+    "看看 our-live 现在的记忆状态和核心档案",
+    "做一次睡眠重放，整理并压缩最近的记忆",
+    "帮我从记忆里找找我们之前聊过的某个话题"
+  ]
+}

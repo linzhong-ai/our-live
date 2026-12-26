@@ -1,0 +1,5 @@
+mcp>=2.0.0
+onnxruntime>=1.19.0
+tokenizers>=0.20.0
+jieba>=0.42.1
+numpy>=1.26.0

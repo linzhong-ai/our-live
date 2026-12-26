@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "our-live-memory": {
+      "command": "<PLUGIN_ROOT>/.venv/Scripts/python.exe",
+      "args": [
+        "-X",
+        "utf8",
+        "<PLUGIN_ROOT>/server/memory_mcp.py"
+      ],
+      "env": {
+        "PYTHONIOENCODING": "utf-8",
+        "OUR_LIVE_DATA_DIR": "<PLUGIN_ROOT>/data"
+      }
+    }
+  }
+}
