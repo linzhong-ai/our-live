@@ -1,5 +1,7 @@
 # Our Live · 本地类人脑长期记忆系统（支持 Antigravity 及全平台 MCP 智能体）
 
+**简体中文** | [English](README_EN.md)
+
 > **Local, brain-inspired persistent memory for AI agents** — combining an Ebbinghaus forgetting curve, Hebbian recall reinforcement, offline INT8 ONNX Chinese semantic + BM25 hybrid retrieval, and sleep consolidation.
 >
 > 原生为 **[Antigravity](https://antigravity.google/)** 打造，同时底层基于标准 **MCP (stdio)** 协议，可轻松接入 **DeepSeek（Harness / Cline / Cherry Studio 等本地 Agent）**、**ChatGPT / OpenAI Codex**、**Claude Desktop / Claude Code**、**Cursor**、**Windsurf** 等所有支持 MCP 的 AI 平台。
