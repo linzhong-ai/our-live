@@ -4,6 +4,27 @@
 
 ---
 
+## [v1.2.0] - 2026-12-27（多 AI 共写「成长镜像册」& 防单次打爆级联触发）
+
+### 相比 `v1.1.0` 的核心升级
+1. **新增多 AI 署名共写「成长镜像册（User Portrait）」**
+   - 新增独立动态侧写文件 `data/portrait.md` 与永久不可变历史快照目录 `data/portraits/YYYY-MM-DD_HHMM_<AI署名>.md`；
+   - 配套新增技能 `skills/user-portrait/SKILL.md` 与 `rules/AGENTS.md` 第 4 条准则：严格执行**反巴纳姆效应**（每句判断必须有真实共同经历/情感锚点支撑，拒绝星座套话与廉价彩虹屁），并**强制如实署名**（如 `"Gemini (Antigravity)"`、`"DeepSeek Harness"`、`"Claude Code"`、`"Codex"`）；
+   - 当一台电脑上的多个 AI 共享同一份 `OUR_LIVE_DATA_DIR` 时，不同模型可以接力续写并互相呼应各自视角下的新发现，历代快照永久留存不覆盖，形成跨时间、跨模型的个人成长档案。
+2. **防单次大改打爆 · 深层记忆级联触发机制（零定时任务 · 无日历锁）**
+   - 借鉴「海马体满水位 → 睡眠蒸馏」的级联思想，画像更新由深层核心记忆的累计演进自动驱动：
+     - 每次调用 `update_core_memory` 时自动用 `difflib.SequenceMatcher` 计算实质变化率：低于 `8%` 的错别字/标点微调不计数；达到 `≥ 8%` 的实质更新**单次最多只计 `+1` 轮**，彻底杜绝“单次重写字数多就连续触发画像”；
+     - 满足 **条件 A**（累计经历 `≥ 3` 轮有效深层记忆更新）或 **条件 B**（新沉淀 `≥ 4` 条情感锚点且至少经历 `≥ 1` 轮深层更新）时，自动透传 `portrait_status.portrait_due = true`；
+     - 执笔更新后自动清零计数器，绝不死循环重复提醒。
+3. **零开场上下文污染**
+   - `SessionStart` 启动钩子**绝不注入 `portrait.md` 正文**（平时 0 Token 额外开销、绝不干扰写代码/查报错），仅在 `portrait_due = true` 时附加一条轻量提示，且严格遵循场景隔离原则（正事不打断、闲聊或自然收尾再续写）。
+4. **新增 3 个 MCP 工具（全套升级至 12 个）与 3 个免改代码环境变量**
+   - 新增 `read_portrait`（读取当前侧写与历代署名快照目录）、`update_portrait`（强制署名落盘并永久归档快照）、`read_portrait_snapshot`（带路径穿越校验的安全历史快照读取）；
+   - 新增可调环境变量 `OUR_LIVE_PORTRAIT_CORE_UPDATES`（默认 `3`）、`OUR_LIVE_PORTRAIT_ANCHORS`（默认 `4`）、`OUR_LIVE_PORTRAIT_MIN_CHANGE_RATIO`（默认 `0.08`）；
+   - 新增模板 `data/portrait.example.md`，并在 `.gitignore` 中默认屏蔽 `data/portrait.md` 与 `data/portraits/`；`v1.0.0` / `v1.1.0` 老库 100% 无损自动迁移。
+
+---
+
 ## [v1.1.0] - 2026-12-27（智能高水位睡眠 & 情感锚点升级）
 
 ### 相比 `v1.0.0` 的核心升级

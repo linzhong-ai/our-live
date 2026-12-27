@@ -38,6 +38,7 @@ MIRRORS = {
 COPY_ITEMS = [
     "plugin.json",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE",
     "requirements.txt",
     "rules",
@@ -45,6 +46,7 @@ COPY_ITEMS = [
     "server",
     "tests",
     "data/core_memory.example.md",
+    "data/portrait.example.md",
 ]
 
 
@@ -239,8 +241,9 @@ def main() -> None:
     print("\n✅ Our Live 安装完成！")
     print(f"   安装目录：{target}")
     print("   - Antigravity 用户：重启 Antigravity（或在插件管理中刷新/启用 our-live）即可生效。")
-    print("   - 其他 MCP 客户端（Claude / Cursor / Codex / DeepSeek Harness / Cherry Studio 等）：")
-    print("     可直接将以下标准 MCP 配置复制到对应客户端，并把 rules/AGENTS.md 加入系统提示词/规则：\n")
+    print("   - 多 AI 共享大脑（Claude / Cursor / Codex / DeepSeek Harness / Cherry Studio 等）：")
+    print("     无需重复安装！直接将下方标准 MCP 配置（指向同一个 OUR_LIVE_DATA_DIR）接入其他 AI 客户端，")
+    print("     并把 rules/AGENTS.md 加入其规则/系统提示词，即可让多个 AI 共用一份记忆并共同署名续写成长镜像册：\n")
     print((target / "mcp_config.json").read_text(encoding="utf-8").strip())
 
 

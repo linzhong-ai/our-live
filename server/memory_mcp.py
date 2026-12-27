@@ -1,7 +1,7 @@
 """
-our-live 常驻本地记忆 MCP Server（v1.1.0）。
+our-live 常驻本地记忆 MCP Server（v1.2.0）。
 使用官方 MCP Python SDK (stdio 传输)，在常驻进程内保持 ONNX 中文向量模型热加载，
-提供毫秒级混合语义回忆、零定时任务高水位自动睡眠压力追踪与睡眠重放整理工具。
+提供毫秒级混合语义回忆、零定时任务高水位睡眠、以及多 AI 署名共写「成长镜像册」工具（共 12 个工具）。
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ import json
 import sys
 from pathlib import Path
 
-# 确保能导入同目录模块
 SERVER_DIR = Path(__file__).resolve().parent
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
@@ -66,7 +65,6 @@ def remember(
     emb_bytes = embedder.embed_document(f"{content} {tags}")
     new_vec = LocalEmbedder.bytes_to_vec(emb_bytes)
 
-    # 写入前查重：若已存在极度相似记忆（cos >= 0.90），直接原地强化并更新，防止冗余膨胀
     existing_all = store.list_memories(limit=500)
     for rec in existing_all:
         old_vec = LocalEmbedder.bytes_to_vec(rec.embedding)
@@ -122,13 +120,7 @@ def recall_memory(
 ) -> str:
     """
     混合语义回忆：结合本地 ONNX 中文语义向量 + jieba BM25 词面匹配 × 艾宾浩斯遗忘保留分。
-    支持跨词联想（不提原词也能按意思找到），并带底噪阈值防止无关误触发；
-    命中后自动触发赫布强化（access_count + 1 并刷新时间；冷库命中满 2 次自动复活回海马体）。
-
-    Args:
-        query: 要回忆的问题、关键词或自然语言描述。
-        top_k: 最多返回几条高相关记忆（默认 5）。
-        include_archived: 是否同时检索冷档案库（默认 True）。
+    支持跨词联想，并带底噪阈值防止无关误触发；命中后自动触发赫布强化（冷库满 2 次自动复活回海马体）。
     """
     layer_filter = None if include_archived else "working"
     records = store.list_memories(layer=layer_filter, limit=1000)
@@ -166,13 +158,7 @@ def recall_memory(
 
 @mcp.tool()
 def list_memories(layer: str = "working", limit: int = 30) -> str:
-    """
-    透明查看记忆列表及每条记忆当前的实时保留分。
-
-    Args:
-        layer: "working"（海马体）、"archive"（冷库）或 "all"（全部）。
-        limit: 返回条数上限。
-    """
+    """透明查看记忆列表及每条记忆当前的实时保留分。"""
     layer_arg = None if layer == "all" else layer
     records = store.list_memories(layer=layer_arg, limit=limit)
     now = now_utc()
@@ -218,9 +204,7 @@ def update_memory(
     category: str | None = None,
     layer: str | None = None,
 ) -> str:
-    """
-    覆写更新已有记忆（用于状态变化时直接替换旧状态，避免历史冲突）。
-    """
+    """覆写更新已有记忆（用于状态变化时直接替换旧状态，避免历史冲突）。"""
     existing = store.get_memory(memory_id)
     if not existing:
         return _json_resp({"error": f"未找到 memory_id={memory_id}"})
@@ -249,9 +233,7 @@ def update_memory(
 
 @mcp.tool()
 def forget_memory(memory_id: int, hard_delete: bool = False) -> str:
-    """
-    主动遗忘某条记忆：默认沉入冷库（archive），指定 hard_delete=True 则彻底删除。
-    """
+    """主动遗忘某条记忆：默认沉入冷库（archive），指定 hard_delete=True 则彻底删除。"""
     if hard_delete:
         ok = store.delete_memory(memory_id)
         return _json_resp({"action": "deleted" if ok else "not_found", "id": memory_id})
@@ -262,12 +244,12 @@ def forget_memory(memory_id: int, hard_delete: bool = False) -> str:
 @mcp.tool()
 def read_core_memory() -> str:
     """
-    读取长期核心皮层记忆（core_memory.md）全文，同时自动静默归档过期琐事并返回睡眠水位。
-    （让不支持 SessionStart 钩子的跨平台客户端在首轮读取时也能自动拥有智能睡眠感知。）
+    读取长期核心皮层记忆（core_memory.md）全文，同时自动静默归档过期琐事并返回睡眠水位与成长镜像册水位。
     """
     text = store.read_core_memory()
     chars = len(text)
     sleep_status = store.get_sleep_status(auto_prune=True)
+    portrait_status = store.get_portrait_status()
     return _json_resp(
         {
             "chars": chars,
@@ -276,6 +258,7 @@ def read_core_memory() -> str:
                 CORE_MEMORY_SOFT_LIMIT_CHARS > 0 and chars > CORE_MEMORY_SOFT_LIMIT_CHARS
             ),
             "sleep_status": sleep_status,
+            "portrait_status": portrait_status,
             "content": text,
         }
     )
@@ -285,7 +268,7 @@ def read_core_memory() -> str:
 def update_core_memory(new_content: str) -> str:
     """
     覆写长期核心皮层记忆（core_memory.md）。建议保持精炼（软上限 2500 字，不会截断），
-    细节留在无上限的 memory.db，以覆写代替追加，并严守防刻板印象铁律。
+    细节留在无上限的 memory.db，以覆写代替追加；实质变化会自动按轮次（单次最多 +1）计入成长镜像册触发水位。
     """
     info = store.write_core_memory(new_content)
     return _json_resp({"action": "core_memory_updated", **info})
@@ -297,11 +280,8 @@ def sleep_consolidate(apply: bool = False) -> str:
     睡眠重放整理：
     - 计算所有海马体记忆的实时衰减分；
     - 识别低于遗忘阈值的条目（apply=True 时自动沉入冷库）；
-    - 筛出尚未审阅的高重要度或高频回忆条目作为晋升长期核心皮层的候选；
+    - 筛出尚未审阅的高重要度、高频或情感锚点条目作为晋升长期核心皮层的候选；
     - apply=True 时同步重置睡眠水位计数器与审阅时间戳，防止重复误触发。
-
-    Args:
-        apply: False 仅预览报告（dry-run）；True 实际执行衰减归档并重置睡眠水位。
     """
     working = store.list_memories(layer="working", limit=1000)
     now = now_utc()
@@ -357,13 +337,47 @@ def sleep_consolidate(apply: bool = False) -> str:
             "archived_items": to_archive,
             "promote_candidates": promote_candidates,
             "sleep_status": store.get_sleep_status(now=now, auto_prune=False),
+            "portrait_status": store.get_portrait_status(),
         }
     )
 
 
 @mcp.tool()
+def read_portrait(include_history: bool = False) -> str:
+    """
+    读取「成长镜像册」最新一页侧写（data/portrait.md）及当前镜像册更新水位；
+    设置 include_history=True 可同时列出 data/portraits/ 中不同时期与不同 AI 执笔的历史快照清单。
+    """
+    return _json_resp(store.read_portrait(include_history=include_history))
+
+
+@mcp.tool()
+def update_portrait(content: str, author: str, summary: str = "") -> str:
+    """
+    由当前 AI 执笔更新「成长镜像册」新一页（data/portrait.md），并自动向 data/portraits/ 归档一份不可变历史快照，
+    同时清零深层记忆变化量计数器。
+
+    Args:
+        content: 真诚、克制、有具体事件支撑的流动侧写正文（严禁巴纳姆效应与廉价彩虹屁）。
+        author: 必填！执笔的真实 AI 模型与平台署名（如 "Gemini (Antigravity)" / "Claude Code" / "DeepSeek Harness" / "Codex"）。
+        summary: 可选，一句话概括本页相比上一页看见的新变化。
+    """
+    try:
+        info = store.write_portrait(content=content, author=author, summary=summary)
+        return _json_resp(info)
+    except ValueError as exc:
+        return _json_resp({"error": str(exc)})
+
+
+@mcp.tool()
+def read_portrait_snapshot(filename: str) -> str:
+    """读取成长镜像册中某一页由历史时期或其他 AI 执笔的归档快照（仅传入文件名，如 2026-12-27_1835_Gemini-Antigravity.md）。"""
+    return _json_resp(store.read_portrait_snapshot(filename))
+
+
+@mcp.tool()
 def memory_stats() -> str:
-    """查看 our-live 记忆库整体统计信息及当前高水位睡眠状态。"""
+    """查看 our-live 记忆库整体统计信息、高水位睡眠状态与成长镜像册级联水位。"""
     return _json_resp(store.get_stats(auto_prune=True))
 
 

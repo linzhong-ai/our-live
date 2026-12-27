@@ -1,4 +1,4 @@
-"""our-live 插件全局配置与核心算法参数（v1.1.0）。"""
+"""our-live 插件全局配置与核心算法参数（v1.2.0）。"""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("OUR_LIVE_DATA_DIR", str(PLUGIN_ROOT / "data")))
 CORE_MEMORY_PATH = DATA_DIR / "core_memory.md"
 DB_PATH = DATA_DIR / "memory.db"
+PORTRAIT_PATH = DATA_DIR / "portrait.md"
+PORTRAITS_DIR = DATA_DIR / "portraits"
 LOCAL_MODEL_DIR = Path(
     os.environ.get("OUR_LIVE_MODEL_DIR", str(PLUGIN_ROOT / "data" / "bge-small-zh-v1.5"))
 )
@@ -45,3 +47,11 @@ CORE_MEMORY_SOFT_LIMIT_CHARS = int(os.environ.get("OUR_LIVE_CORE_SOFT_LIMIT", "2
 SLEEP_WRITES_THRESHOLD = int(os.environ.get("OUR_LIVE_SLEEP_WRITES", "6"))
 SLEEP_WORKING_HIGH_WATERMARK = int(os.environ.get("OUR_LIVE_SLEEP_HIGH_WATERMARK", "12"))
 SLEEP_PROMOTE_THRESHOLD = int(os.environ.get("OUR_LIVE_SLEEP_PROMOTE", "3"))
+
+# --- 多 AI 共写「成长镜像册（User Portrait）」级联触发参数（防单次大改打爆） ---
+# 单次 update_core_memory 实质变化率 >= 8% 时最多计 +1 轮有效更新（绝不因一次重写触发画像）
+PORTRAIT_MIN_CORE_CHANGE_RATIO = float(os.environ.get("OUR_LIVE_PORTRAIT_MIN_CHANGE_RATIO", "0.08"))
+# 常规成长触发：累计 >= 3 轮有效深层记忆更新
+PORTRAIT_CORE_UPDATES_THRESHOLD = int(os.environ.get("OUR_LIVE_PORTRAIT_CORE_UPDATES", "3"))
+# 深度共鸣触发：累计 >= 4 条新情感锚点 且 至少经历 >= 1 轮有效深层记忆更新
+PORTRAIT_ANCHORS_THRESHOLD = int(os.environ.get("OUR_LIVE_PORTRAIT_ANCHORS", "4"))
