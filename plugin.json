@@ -1,8 +1,8 @@
 {
   "name": "our-live",
   "displayName": "Our Live",
-  "version": "1.0.0",
-  "description": "Local brain-inspired persistent memory plugin for Antigravity with Ebbinghaus forgetting curve, offline INT8 ONNX Chinese semantic + BM25 hybrid recall, and sleep consolidation.",
+  "version": "1.1.0",
+  "description": "Local brain-inspired persistent memory plugin for Antigravity and MCP agents: Ebbinghaus forgetting curve, 1.6x emotional anchor boost, offline INT8 ONNX semantic + BM25 hybrid recall, and zero-cron high-watermark auto-sleep.",
   "author": {
     "name": "linzhong-ai",
     "url": "https://github.com/linzhong-ai"

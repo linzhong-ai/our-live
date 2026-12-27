@@ -1,11 +1,11 @@
 """
-our-live 端到端实测验证脚本：
+our-live v1.1.0 端到端实测验证脚本：
 1. 本地 ONNX 中文向量模型加载与热推理耗时测试
-2. 跨词语义联想测试（不提原词也能按意思命中）
-3. 专有名词混合检索 + 误触发拦截测试（无关句子得分必须被截断）
-4. 虚拟时间快进（0 / 7 / 15 / 30 / 60 天）艾宾浩斯衰减 + 赫布强化对比
-5. SessionStart 钩子子进程实测（耗时 & 严格 protojson 契约校验）
-6. MCP Server 工具注册与 stdout 零污染校验
+2. 跨词语义联想测试 + 误触发拦截测试
+3. 虚拟时间快进（0 / 7 / 15 / 30 / 60 天）艾宾浩斯衰减 + 赫布强化对比
+4. SessionStart 钩子子进程实测（耗时 + 零消耗自动归档过期琐事 + 高水位提示）
+5. v1.1.0 纯高水位自动睡眠（无时间锁触发 + 整理后重置防死循环）与 2500 字软上限校验
+6. MCP Server 工具注册与状态校验
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ os.environ["OUR_LIVE_DATA_DIR"] = str(TMP_DATA)
 
 sys.path.insert(0, str(SERVER_DIR))
 
-from config import FORGET_THRESHOLD, LOCAL_MODEL_DIR  # noqa: E402
+from config import CORE_MEMORY_SOFT_LIMIT_CHARS, FORGET_THRESHOLD, LOCAL_MODEL_DIR  # noqa: E402
 from decay import calc_retention_score, now_utc  # noqa: E402
 from embedder import LocalEmbedder  # noqa: E402
 from scoring import rank_memories  # noqa: E402
@@ -53,7 +53,7 @@ def main() -> None:
     t_warm = (time.perf_counter() - t1) * 1000
     print(f"首次加载+编码: {t_load:.1f} ms | 常驻后单次热推理: {t_warm:.1f} ms")
 
-    print("\n=== 2. 写入公开示例记忆并测试跨词语义检索 & 防误触发 ===")
+    print("\n=== 2. 写入测试记忆并测试跨词语义检索 & 防误触发 ===")
     samples = [
         ("正在构思一部关于火星地下温室农业的短篇故事，主角是一名研究极端环境生态循环的植物学家。", 5, "火星,温室,科幻,植物", "project"),
         ("上周末在阳台新养了一只叫“豆包”的橘猫，每天早上七点准时蹲在门边要猫粮。", 3, "豆包,橘猫,宠物", "life"),
@@ -75,53 +75,53 @@ def main() -> None:
     all_passed = True
     for label, q, expect_hit in queries:
         q_vec = embedder.embed_query(q)
-        raw_sims = sorted(
-            [
-                (round(LocalEmbedder.cosine_similarity(q_vec, LocalEmbedder.bytes_to_vec(r.embedding)), 4), r.category)
-                for r in records
-            ],
-            reverse=True,
-        )
         hits = rank_memories(q, q_vec, records, top_k=3)
         ok = bool(hits) == expect_hit
         if not ok:
             all_passed = False
-        status = "PASS" if ok else "FAIL"
-        print(f"[{status}] {label}: 「{q}」")
-        print(f"    raw_cos分布: {raw_sims}")
-        if hits:
-            for h in hits:
-                print(
-                    f"    -> 命中 [{h.record.category}] final={h.final_score} "
-                    f"(rel={h.relevance}, cos={h.raw_cosine}, sem={h.semantic_norm}, bm25={h.bm25_norm}, ret={h.retention})"
-                )
-        else:
-            print("    -> 未命中（成功拦截误触发）")
+        print(f"[{'PASS' if ok else 'FAIL'}] {label}: 「{q}」 -> {'命中 ' + hits[0].record.category if hits else '已拦截'}")
+    assert all_passed, "部分语义检索用例失败！"
 
-    assert all_passed, "部分语义检索/防误触发用例未通过！"
-
-    print("\n=== 3. 虚拟时间快进：艾宾浩斯遗忘 + 赫布强化对比 ===")
+    print("\n=== 3. 虚拟时间快进：艾宾浩斯遗忘 + 赫布强化 + 情感锚点 1.6x 加成对比 ===")
     base_now = now_utc()
     iso_t0 = base_now.isoformat()
-    cases = [
-        ("琐事 (imp=1, acc=0)", 1, 0),
-        ("普通 (imp=3, acc=0)", 3, 0),
-        ("反复回忆 (imp=3, acc=5)", 3, 5),
-        ("核心转折 (imp=5, acc=2)", 5, 2),
-    ]
-    header = f"{'类型':<24} | {'Day 0':>6} | {'Day 7':>6} | {'Day 15':>6} | {'Day 30':>6} | {'Day 60':>6}"
-    print(header)
-    print("-" * len(header))
-    for name, imp, acc in cases:
+    for name, imp, acc, is_anc in [
+        ("琐事(1,0)", 1, 0, False),
+        ("普通(3,0)", 3, 0, False),
+        ("反复(3,5)", 3, 5, False),
+        ("普通高优(4,0)", 4, 0, False),
+        ("情感锚点(4,0)", 4, 0, True),
+    ]:
         vals = [
-            calc_retention_score(iso_t0, imp, acc, now=base_now + timedelta(days=d))
+            calc_retention_score(iso_t0, imp, acc, now=base_now + timedelta(days=d), is_anchor=is_anc)
             for d in (0, 7, 15, 30, 60)
         ]
-        marks = [f"{v:.2f}{'*' if v < FORGET_THRESHOLD else ' '}" for v in vals]
-        print(f"{name:<24} | {marks[0]:>6} | {marks[1]:>6} | {marks[2]:>6} | {marks[3]:>6} | {marks[4]:>6}")
-    print(f"（注：带 * 表示低于遗忘阈值 {FORGET_THRESHOLD}，将在睡眠重放时自动沉入冷库）")
+        marks = " | ".join(f"{v:.2f}{'*' if v < FORGET_THRESHOLD else ' '}" for v in vals)
+        print(f"  {name:<12}: {marks}")
+    r_norm_30 = calc_retention_score(iso_t0, 4, 0, now=base_now + timedelta(days=30), is_anchor=False)
+    r_anc_30 = calc_retention_score(iso_t0, 4, 0, now=base_now + timedelta(days=30), is_anchor=True)
+    assert r_anc_30 > r_norm_30, "情感锚点在第 30 天的保留分应显著高于同重要度普通记忆！"
 
-    print("\n=== 4. SessionStart 钩子子进程实测（纯标准库耗时 + JSON 契约） ===")
+    print("\n=== 4. v1.1.0 零时间锁高水位自动睡眠 + 零消耗懒归档 + 2500 字软上限校验 ===")
+    # 写入一条 20 天前的 1 星琐事（应被 SessionStart 自动零消耗沉入冷库）
+    old_ts = (base_now - timedelta(days=20)).isoformat()
+    store.add_memory("20天前顺口提的一条外卖券琐事", None, importance=1, category="chat", created_at=old_ts, last_accessed=old_ts)
+    # 同秒内继续写入达到高水位（总共 6 条新写入，零时间间隔！）
+    store.add_memory("同秒高频聊出的第 6 条测试记忆", None, importance=4, category="milestone")
+
+    st_before = store.get_sleep_status(auto_prune=False)
+    print(f"写入 6 条后（0 天间隔）水位: sleep_due={st_before['sleep_due']}, reasons={st_before['reasons']}")
+    assert st_before["sleep_due"] is True, "高频短时写入应立即触发高水位睡眠，不应被时间锁住！"
+
+    # 校验 2500 字软上限（2000 字不超限，2600 字提示超限但不截断）
+    assert CORE_MEMORY_SOFT_LIMIT_CHARS == 2500
+    w2000 = store.write_core_memory("测" * 2000)
+    assert w2000["over_soft_limit"] is False and w2000["char_count"] == 2000
+    w2600 = store.write_core_memory("测" * 2600)
+    assert w2600["over_soft_limit"] is True and w2600["char_count"] == 2600
+    print(f"软上限校验 PASS: soft_limit={CORE_MEMORY_SOFT_LIMIT_CHARS}, 2000字={w2000['over_soft_limit']}, 2600字={w2600['over_soft_limit']}（完整未截断）")
+
+    print("\n=== 5. SessionStart 钩子实测（耗时 + 自动归档过期琐事 + 高水位提醒注入） ===")
     store.write_core_memory("# 核心皮层测试\n这是一条测试用核心记忆。")
     env = os.environ.copy()
     env["OUR_LIVE_DATA_DIR"] = str(TMP_DATA)
@@ -140,17 +140,26 @@ def main() -> None:
     injected = parsed["injectSteps"][0]["systemMessage"]["systemMessage"]
     print(f"SessionStart 子进程总耗时: {t_hook:.1f} ms | 注入字符数: {len(injected)}")
     assert "长期核心记忆" in injected and "近期海马体动态" in injected
+    assert "睡眠整理水位提示" in injected, "达到高水位时应在开场注入提醒！"
+    archived_after_hook = store.list_memories(layer="archive")
+    assert len(archived_after_hook) == 1, f"期望过期琐事被自动归档 1 条，实际 {len(archived_after_hook)}"
+    print(f"零消耗自动归档 PASS: 过期琐事已自动移入冷库 ({len(archived_after_hook)} 条)")
 
-    print("\n=== 5. MCP Server 模块与工具注册校验 ===")
+    # 校验睡眠完成后水位重置，绝不死循环重复触发
+    store.mark_sleep_completed()
+    st_after = store.get_sleep_status(auto_prune=False)
+    print(f"睡眠整理完成后水位重置: sleep_due={st_after['sleep_due']}, writes={st_after['writes_since_sleep']}, unreviewed_promote={st_after['unreviewed_promote_count']}")
+    assert st_after["sleep_due"] is False, "睡眠完成后必须重置水位，防止死循环触发！"
+
+    print("\n=== 6. MCP Server 模块与工具注册校验 ===")
     import memory_mcp  # noqa: E402
 
     tools = list(memory_mcp.mcp._tool_manager._tools.keys())
     print(f"已注册 MCP 工具 ({len(tools)} 个): {tools}")
     assert "remember" in tools and "recall_memory" in tools and "sleep_consolidate" in tools
 
-    # 清理临时测试目录
     shutil.rmtree(TMP_DATA, ignore_errors=True)
-    print("\nALL CHECKS PASSED.")
+    print("\nALL v1.1.0 CHECKS PASSED!")
 
 
 if __name__ == "__main__":

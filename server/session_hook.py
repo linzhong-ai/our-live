@@ -1,25 +1,30 @@
 """
-SessionStart 极速记忆唤醒钩子（纯 Python 标准库，<50ms）。
+SessionStart 极速记忆唤醒钩子（纯 Python 标准库，<60ms）。
+v1.1.0 升级：
+- 自动零成本静默归档保留分 < 0.25 的过期琐事至冷库（零大模型消耗）；
+- 纯高水位记忆压力评估（无自然日历时间锁），达水位时轻声提示可在闲聊/收尾时机执行睡眠重放。
 严禁导入 numpy / jieba / onnxruntime，确保新对话零卡顿。
 """
 
 from __future__ import annotations
 
 import json
-import sqlite3
 import sys
 from pathlib import Path
 
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 
-# 确保能导入同目录的 config 与 decay
+# 确保能导入同目录的纯标准库模块
 SERVER_DIR = Path(__file__).resolve().parent
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
 from config import (  # noqa: E402
     ACCESS_STABILITY_FACTOR,
+    ANCHOR_CATEGORIES,
+    ANCHOR_RETENTION_BONUS,
+    ANCHOR_STABILITY_MULTIPLIER,
     BASE_STABILITY_DAYS,
     CORE_MEMORY_PATH,
     DB_PATH,
@@ -28,6 +33,7 @@ from config import (  # noqa: E402
     SESSION_TOP_K,
 )
 from decay import calc_retention_score, now_utc  # noqa: E402
+from store import MemoryStore  # noqa: E402
 
 
 def build_startup_context() -> str:
@@ -39,39 +45,34 @@ def build_startup_context() -> str:
         if core_text:
             sections.append(f"## [Our Live · 长期核心记忆]\n{core_text}")
 
-    # 2. 第二层：海马体鲜活近况（SQLite + 遗忘曲线排序）
+    # 2. 第二层：海马体鲜活近况 + 零消耗自动归档 + 高水位睡眠压力评估
     if DB_PATH.exists():
         try:
-            conn = sqlite3.connect(str(DB_PATH), timeout=2.0)
-            conn.row_factory = sqlite3.Row
-            working_rows = conn.execute(
-                "SELECT id, content, category, tags, importance, access_count, last_accessed "
-                "FROM memories WHERE layer = 'working'"
-            ).fetchall()
-            archive_count = conn.execute(
-                "SELECT COUNT(*) FROM memories WHERE layer = 'archive'"
-            ).fetchone()[0]
-            archive_cats = [
-                r[0]
-                for r in conn.execute(
-                    "SELECT DISTINCT category FROM memories WHERE layer = 'archive' ORDER BY category"
-                ).fetchall()
-            ]
-            conn.close()
+            store = MemoryStore(db_path=DB_PATH, core_path=CORE_MEMORY_PATH)
+            now = now_utc()
+            sleep_status = store.get_sleep_status(now=now, auto_prune=True)
+            working_rows = store.list_memories(layer="working", limit=500)
+            archive_rows = store.list_memories(layer="archive", limit=1000)
+            archive_count = len(archive_rows)
+            archive_cats = sorted({r.category for r in archive_rows})
         except Exception:
-            working_rows, archive_count, archive_cats = [], 0, []
+            working_rows, archive_count, archive_cats, sleep_status = [], 0, [], {}
+            now = now_utc()
 
-        now = now_utc()
         scored = []
         for row in working_rows:
+            is_anchor = row.category.lower() in ANCHOR_CATEGORIES
             score = calc_retention_score(
-                row["last_accessed"],
-                row["importance"],
-                row["access_count"],
+                row.last_accessed,
+                row.importance,
+                row.access_count,
                 now=now,
                 base_days=BASE_STABILITY_DAYS,
                 imp_factor=IMPORTANCE_STABILITY_FACTOR,
                 acc_factor=ACCESS_STABILITY_FACTOR,
+                is_anchor=is_anchor,
+                anchor_mult=ANCHOR_STABILITY_MULTIPLIER,
+                anchor_bonus=ANCHOR_RETENTION_BONUS,
             )
             if score >= FORGET_THRESHOLD:
                 scored.append((score, row))
@@ -80,17 +81,30 @@ def build_startup_context() -> str:
         top_working = scored[:SESSION_TOP_K]
         if top_working:
             lines = [
-                f"- [#{r['id']} | {r['category']} | 鲜活度 {s:.2f}] {r['content']}"
+                f"- [#{r.id} | {r.category} | 鲜活度 {s:.2f}] {r.content}"
                 for s, r in top_working
             ]
             sections.append("## [Our Live · 近期海马体动态]\n" + "\n".join(lines))
 
+        footer_notes: list[str] = []
         if archive_count > 0:
             cat_str = "、".join(archive_cats) if archive_cats else "综合"
-            sections.append(
+            footer_notes.append(
                 f"> 冷档案库现有 {archive_count} 条历史记忆（分类：{cat_str}）。"
                 "如需深挖细节或跨词联想，请调用 `recall_memory` 工具。"
             )
+        if sleep_status.get("auto_archived_count", 0) > 0:
+            footer_notes.append(
+                f"> （本次启动已零消耗自动将 {sleep_status['auto_archived_count']} 条低于遗忘阈值的过期琐事沉入冷库。）"
+            )
+        if sleep_status.get("sleep_due"):
+            reason_str = "；".join(sleep_status.get("reasons", []))
+            footer_notes.append(
+                f"> [睡眠整理水位提示] 海马体已达整理水位（{reason_str}）。"
+                "请遵守场景隔离原则：切勿在用户专注调试/写代码时打断；请在闲聊或任务自然收尾时顺手提醒或执行一次 `sleep-consolidate`。"
+            )
+        if footer_notes:
+            sections.append("\n".join(footer_notes))
 
     return "\n\n".join(sections)
 

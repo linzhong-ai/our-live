@@ -16,6 +16,9 @@ import numpy as np
 
 from config import (
     ACCESS_STABILITY_FACTOR,
+    ANCHOR_CATEGORIES,
+    ANCHOR_RETENTION_BONUS,
+    ANCHOR_STABILITY_MULTIPLIER,
     BASE_STABILITY_DAYS,
     HYBRID_ALPHA,
     IMPORTANCE_STABILITY_FACTOR,
@@ -148,6 +151,7 @@ def rank_memories(
         tag_bonus = 0.12 if any(t in q_lower for t in tags) else 0.0
 
         relevance = min(1.0, HYBRID_ALPHA * sem_n + (1.0 - HYBRID_ALPHA) * bm25_n + tag_bonus)
+        is_anchor = rec.category.lower() in ANCHOR_CATEGORIES
         retention = calc_retention_score(
             rec.last_accessed,
             rec.importance,
@@ -156,6 +160,9 @@ def rank_memories(
             base_days=BASE_STABILITY_DAYS,
             imp_factor=IMPORTANCE_STABILITY_FACTOR,
             acc_factor=ACCESS_STABILITY_FACTOR,
+            is_anchor=is_anchor,
+            anchor_mult=ANCHOR_STABILITY_MULTIPLIER,
+            anchor_bonus=ANCHOR_RETENTION_BONUS,
         )
         final_score = round(relevance * (0.55 + 0.45 * retention), 4)
 

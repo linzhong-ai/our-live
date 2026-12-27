@@ -1,7 +1,7 @@
 """
-our-live 常驻本地记忆 MCP Server。
+our-live 常驻本地记忆 MCP Server（v1.1.0）。
 使用官方 MCP Python SDK (stdio 传输)，在常驻进程内保持 ONNX 中文向量模型热加载，
-提供毫秒级混合语义回忆、动态遗忘强化与睡眠重放整理工具。
+提供毫秒级混合语义回忆、零定时任务高水位自动睡眠压力追踪与睡眠重放整理工具。
 """
 
 from __future__ import annotations
@@ -22,7 +22,11 @@ except ImportError:
 
 from config import (  # noqa: E402
     ACCESS_STABILITY_FACTOR,
+    ANCHOR_CATEGORIES,
+    ANCHOR_RETENTION_BONUS,
+    ANCHOR_STABILITY_MULTIPLIER,
     BASE_STABILITY_DAYS,
+    CORE_MEMORY_SOFT_LIMIT_CHARS,
     DUPLICATE_SIM_THRESHOLD,
     FORGET_THRESHOLD,
     IMPORTANCE_STABILITY_FACTOR,
@@ -51,13 +55,13 @@ def remember(
     category: str = "general",
 ) -> str:
     """
-    将一条新记忆写入海马体短期动态池（自动生成本地 ONNX 中文向量并查重）。
+    将一条新记忆写入海马体短期动态池（自动生成本地 ONNX 中文向量并查重，同时返回当前睡眠水位）。
 
     Args:
         content: 精炼清晰的记忆内容（建议 1~2 句话，写清主语与事实）。
         importance: 情绪/重要度权重 1~5（1=临时琐事, 3=常规动态, 4=重要习惯/节点, 5=核心转折）。
         tags: 逗号分隔的辅助检索标签（例如 "阅读,读书笔记,习惯"）。
-        category: 分类标签（如 project / preference / life / study / milestone / chat）。
+        category: 分类标签（anchor=情感锚点/真诚闲聊共鸣享1.6倍抗遗忘加成；其余如 project / preference / life / study / milestone / chat）。
     """
     emb_bytes = embedder.embed_document(f"{content} {tags}")
     new_vec = LocalEmbedder.bytes_to_vec(emb_bytes)
@@ -85,6 +89,7 @@ def remember(
                         "similarity": round(sim, 4),
                         "memory_id": updated.id if updated else rec.id,
                         "content": content,
+                        "sleep_status": store.get_sleep_status(auto_prune=False),
                     }
                 )
 
@@ -104,6 +109,7 @@ def remember(
             "importance": rec.importance,
             "category": rec.category,
             "content": rec.content,
+            "sleep_status": store.get_sleep_status(auto_prune=False),
         }
     )
 
@@ -117,7 +123,7 @@ def recall_memory(
     """
     混合语义回忆：结合本地 ONNX 中文语义向量 + jieba BM25 词面匹配 × 艾宾浩斯遗忘保留分。
     支持跨词联想（不提原词也能按意思找到），并带底噪阈值防止无关误触发；
-    命中后自动触发赫布强化（access_count + 1 并刷新时间）。
+    命中后自动触发赫布强化（access_count + 1 并刷新时间；冷库命中满 2 次自动复活回海马体）。
 
     Args:
         query: 要回忆的问题、关键词或自然语言描述。
@@ -134,7 +140,6 @@ def recall_memory(
 
     results = []
     for h in hits:
-        # 命中即强化；若冷库记忆被反复唤起，自动重新激活回海马体
         store.touch_memory(h.record.id, wake_archived=True)
         results.append(
             {
@@ -173,6 +178,7 @@ def list_memories(layer: str = "working", limit: int = 30) -> str:
     now = now_utc()
     out = []
     for r in records:
+        is_anchor = r.category.lower() in ANCHOR_CATEGORIES
         ret = calc_retention_score(
             r.last_accessed,
             r.importance,
@@ -181,6 +187,9 @@ def list_memories(layer: str = "working", limit: int = 30) -> str:
             base_days=BASE_STABILITY_DAYS,
             imp_factor=IMPORTANCE_STABILITY_FACTOR,
             acc_factor=ACCESS_STABILITY_FACTOR,
+            is_anchor=is_anchor,
+            anchor_mult=ANCHOR_STABILITY_MULTIPLIER,
+            anchor_bonus=ANCHOR_RETENTION_BONUS,
         )
         out.append(
             {
@@ -190,6 +199,7 @@ def list_memories(layer: str = "working", limit: int = 30) -> str:
                 "importance": r.importance,
                 "access_count": r.access_count,
                 "retention": ret,
+                "reviewed": bool(r.reviewed_at),
                 "tags": r.tags,
                 "last_accessed": r.last_accessed,
                 "content": r.content,
@@ -251,16 +261,31 @@ def forget_memory(memory_id: int, hard_delete: bool = False) -> str:
 
 @mcp.tool()
 def read_core_memory() -> str:
-    """读取长期核心皮层记忆（core_memory.md）全文。"""
+    """
+    读取长期核心皮层记忆（core_memory.md）全文，同时自动静默归档过期琐事并返回睡眠水位。
+    （让不支持 SessionStart 钩子的跨平台客户端在首轮读取时也能自动拥有智能睡眠感知。）
+    """
     text = store.read_core_memory()
-    return _json_resp({"chars": len(text), "content": text})
+    chars = len(text)
+    sleep_status = store.get_sleep_status(auto_prune=True)
+    return _json_resp(
+        {
+            "chars": chars,
+            "soft_limit": CORE_MEMORY_SOFT_LIMIT_CHARS,
+            "over_soft_limit": (
+                CORE_MEMORY_SOFT_LIMIT_CHARS > 0 and chars > CORE_MEMORY_SOFT_LIMIT_CHARS
+            ),
+            "sleep_status": sleep_status,
+            "content": text,
+        }
+    )
 
 
 @mcp.tool()
 def update_core_memory(new_content: str) -> str:
     """
-    覆写长期核心皮层记忆（core_memory.md）。请保持精炼（建议 <= 1200 字），
-    以覆写代替追加，并严守防刻板印象铁律。
+    覆写长期核心皮层记忆（core_memory.md）。建议保持精炼（软上限 2500 字，不会截断），
+    细节留在无上限的 memory.db，以覆写代替追加，并严守防刻板印象铁律。
     """
     info = store.write_core_memory(new_content)
     return _json_resp({"action": "core_memory_updated", **info})
@@ -272,10 +297,11 @@ def sleep_consolidate(apply: bool = False) -> str:
     睡眠重放整理：
     - 计算所有海马体记忆的实时衰减分；
     - 识别低于遗忘阈值的条目（apply=True 时自动沉入冷库）；
-    - 筛出高重要度或高频回忆的条目作为晋升长期核心皮层的候选。
+    - 筛出尚未审阅的高重要度或高频回忆条目作为晋升长期核心皮层的候选；
+    - apply=True 时同步重置睡眠水位计数器与审阅时间戳，防止重复误触发。
 
     Args:
-        apply: False 仅预览报告（dry-run）；True 实际执行衰减归档。
+        apply: False 仅预览报告（dry-run）；True 实际执行衰减归档并重置睡眠水位。
     """
     working = store.list_memories(layer="working", limit=1000)
     now = now_utc()
@@ -284,6 +310,7 @@ def sleep_consolidate(apply: bool = False) -> str:
     kept = []
 
     for r in working:
+        is_anchor = r.category.lower() in ANCHOR_CATEGORIES
         ret = calc_retention_score(
             r.last_accessed,
             r.importance,
@@ -292,6 +319,9 @@ def sleep_consolidate(apply: bool = False) -> str:
             base_days=BASE_STABILITY_DAYS,
             imp_factor=IMPORTANCE_STABILITY_FACTOR,
             acc_factor=ACCESS_STABILITY_FACTOR,
+            is_anchor=is_anchor,
+            anchor_mult=ANCHOR_STABILITY_MULTIPLIER,
+            anchor_bonus=ANCHOR_RETENTION_BONUS,
         )
         entry = {
             "id": r.id,
@@ -299,6 +329,7 @@ def sleep_consolidate(apply: bool = False) -> str:
             "importance": r.importance,
             "access_count": r.access_count,
             "retention": ret,
+            "reviewed": bool(r.reviewed_at),
             "content": r.content,
         }
         if ret < FORGET_THRESHOLD:
@@ -307,25 +338,33 @@ def sleep_consolidate(apply: bool = False) -> str:
                 store.archive_memory(r.id)
         else:
             kept.append(entry)
-            if r.importance >= PROMOTE_MIN_IMPORTANCE or r.access_count >= PROMOTE_MIN_ACCESS:
+            if not r.reviewed_at and (
+                r.importance >= PROMOTE_MIN_IMPORTANCE
+                or r.access_count >= PROMOTE_MIN_ACCESS
+                or is_anchor
+            ):
                 promote_candidates.append(entry)
+
+    completed_at = store.mark_sleep_completed() if apply else ""
 
     return _json_resp(
         {
             "applied": apply,
+            "completed_at": completed_at,
             "forget_threshold": FORGET_THRESHOLD,
             "kept_working_count": len(kept),
             "archived_count": len(to_archive),
             "archived_items": to_archive,
             "promote_candidates": promote_candidates,
+            "sleep_status": store.get_sleep_status(now=now, auto_prune=False),
         }
     )
 
 
 @mcp.tool()
 def memory_stats() -> str:
-    """查看 our-live 记忆库整体统计信息。"""
-    return _json_resp(store.get_stats())
+    """查看 our-live 记忆库整体统计信息及当前高水位睡眠状态。"""
+    return _json_resp(store.get_stats(auto_prune=True))
 
 
 if __name__ == "__main__":
