@@ -9,7 +9,9 @@
       ],
       "env": {
         "PYTHONIOENCODING": "utf-8",
-        "OUR_LIVE_DATA_DIR": "<PLUGIN_ROOT>/data"
+        "OUR_LIVE_HOME": "<USER_HOME>/.our-live",
+        "OUR_LIVE_AGENT_ID": "gemini-antigravity",
+        "OUR_LIVE_AGENT_NAME": "Gemini (Antigravity)"
       }
     }
   }

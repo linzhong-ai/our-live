@@ -1,4 +1,4 @@
-"""混合检索引擎：ONNX 语义余弦相似度 + jieba BM25 词面匹配 × 艾宾浩斯遗忘保留分。"""
+"""混合检索引擎：ONNX 语义余弦相似度 + jieba BM25 词面匹配 × 艾宾浩斯遗忘保留分（支持跨 AI 联合检索）。"""
 
 from __future__ import annotations
 
@@ -87,7 +87,6 @@ def compute_bm25_norm(query: str, docs: list[str], k1: float = 1.5, b: float = 0
             tf = tf_map.get(qt, 0)
             if tf == 0:
                 continue
-            # 加平滑 IDF，避免小语料库下出现负 IDF
             idf = math.log(1.0 + (n_docs - df[qt] + 0.5) / (df[qt] + 0.5))
             denom = tf + k1 * (1.0 - b + b * (dl / max(1.0, avgdl)))
             raw += idf * (tf * (k1 + 1.0)) / denom
@@ -115,38 +114,38 @@ class RankedMemory:
     semantic_norm: float
     bm25_norm: float
     retention: float
+    agent_id: str = ""
+    agent_name: str = ""
+    is_self: bool = True
 
 
-def rank_memories(
+def rank_multi_agent_memories(
     query: str,
     query_vec: np.ndarray,
-    records: list[MemoryRecord],
+    tagged_records: list[tuple[str, str, bool, MemoryRecord]],
     now: datetime | None = None,
     min_score: float = RECALL_MIN_SCORE,
     top_k: int = 5,
 ) -> list[RankedMemory]:
     """
-    综合排序公式：
+    跨 AI 联合混合排序：
       relevance   = alpha * semantic_norm + (1 - alpha) * bm25_norm + tag_bonus
       final_score = relevance * (0.55 + 0.45 * retention)
-    说明：
-      保留分系数下限设为 0.55，确保已沉入冷库的旧记忆在强语义线索下仍能被成功唤起，
-      同时同等相关度下，更新鲜、更重要的记忆自然排在前面。
+    每条候选保留其归属 AI 标识（agent_id / agent_name / is_self），清晰区分自身记忆与其他 AI 伙伴的只读记忆。
     """
-    if not records:
+    if not tagged_records:
         return []
 
-    docs = [f"{r.content} {r.tags} {r.category}" for r in records]
+    docs = [f"{r.content} {r.tags} {r.category}" for _, _, _, r in tagged_records]
     bm25_list = compute_bm25_norm(query, docs)
     q_lower = query.lower()
 
     ranked: list[RankedMemory] = []
-    for rec, bm25_n in zip(records, bm25_list):
+    for (aid, aname, is_self, rec), bm25_n in zip(tagged_records, bm25_list):
         vec = LocalEmbedder.bytes_to_vec(rec.embedding)
         raw_cos = LocalEmbedder.cosine_similarity(query_vec, vec) if vec is not None else 0.0
         sem_n = normalize_semantic(raw_cos)
 
-        # 显式标签精确命中加成
         tags = [t.strip().lower() for t in rec.tags.split(",") if t.strip()]
         tag_bonus = 0.12 if any(t in q_lower for t in tags) else 0.0
 
@@ -176,8 +175,31 @@ def rank_memories(
                     semantic_norm=round(sem_n, 4),
                     bm25_norm=round(bm25_n, 4),
                     retention=retention,
+                    agent_id=aid,
+                    agent_name=aname,
+                    is_self=is_self,
                 )
             )
 
     ranked.sort(key=lambda x: x.final_score, reverse=True)
     return ranked[:top_k]
+
+
+def rank_memories(
+    query: str,
+    query_vec: np.ndarray,
+    records: list[MemoryRecord],
+    now: datetime | None = None,
+    min_score: float = RECALL_MIN_SCORE,
+    top_k: int = 5,
+) -> list[RankedMemory]:
+    """单库兼容入口，保持向后兼容。"""
+    tagged = [("", "", True, r) for r in records]
+    return rank_multi_agent_memories(
+        query,
+        query_vec,
+        tagged,
+        now=now,
+        min_score=min_score,
+        top_k=top_k,
+    )

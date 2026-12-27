@@ -1,8 +1,9 @@
-"""SQLite 记忆存储层、纯标准库惰性归档、高水位睡眠压力与多 AI 成长镜像册管理（v1.2.0）。"""
+"""SQLite 记忆存储层、纯标准库惰性归档、高水位睡眠、多 AI 独立日记本（自写+跨 AI 只读串门）与共享成长镜像册管理（v1.3.0）。"""
 
 from __future__ import annotations
 
 import difflib
+import json
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -11,6 +12,9 @@ from pathlib import Path
 
 from config import (
     ACCESS_STABILITY_FACTOR,
+    AGENT_ID,
+    AGENT_NAME,
+    AGENTS_DIR,
     ANCHOR_CATEGORIES,
     ANCHOR_RETENTION_BONUS,
     ANCHOR_STABILITY_MULTIPLIER,
@@ -20,14 +24,19 @@ from config import (
     DB_PATH,
     FORGET_THRESHOLD,
     IMPORTANCE_STABILITY_FACTOR,
+    OUR_LIVE_HOME,
+    PEER_SESSION_TOP_K,
     PORTRAIT_ANCHORS_THRESHOLD,
     PORTRAIT_CORE_UPDATES_THRESHOLD,
     PORTRAIT_MIN_CORE_CHANGE_RATIO,
+    PORTRAIT_PATH,
+    PORTRAITS_DIR,
     PROMOTE_MIN_ACCESS,
     PROMOTE_MIN_IMPORTANCE,
     SLEEP_PROMOTE_THRESHOLD,
     SLEEP_WORKING_HIGH_WATERMARK,
     SLEEP_WRITES_THRESHOLD,
+    sanitize_agent_id,
 )
 from decay import calc_retention_score, now_iso, now_utc
 
@@ -48,28 +57,98 @@ class MemoryRecord:
 
 
 class MemoryStore:
-    """基于 SQLite (WAL) 的本地记忆库（纯标准库，可被 Hook 与 MCP Server 共同毫秒级调用）。"""
+    """
+    基于 SQLite (WAL) 的本地记忆库（纯标准库，可被 Hook 与 MCP Server 共同毫秒级调用）。
+    v1.3.0 权限隔离架构：
+    - 对自身目录（agents/<agent_id>/）拥有完整读写权限；
+    - 对同一根目录下其他 AI 伙伴目录（agents/<peer_id>/）严格采用 SQLite mode=ro + query_only 只读访问；
+    - 对根目录成长镜像册（portrait.md / portraits/）采用多 AI 署名共写 + 历史永不覆盖模式。
+    """
 
     def __init__(
         self,
-        db_path: Path = DB_PATH,
-        core_path: Path = CORE_MEMORY_PATH,
+        db_path: Path | None = None,
+        core_path: Path | None = None,
         portrait_path: Path | None = None,
         portraits_dir: Path | None = None,
+        agent_id: str | None = None,
+        agent_name: str | None = None,
+        agents_dir: Path | None = ...,  # type: ignore[assignment]
     ) -> None:
-        self.db_path = Path(db_path)
-        self.core_path = Path(core_path)
+        custom_paths = db_path is not None or core_path is not None
+        self.db_path = Path(db_path) if db_path is not None else Path(DB_PATH)
+        self.core_path = Path(core_path) if core_path is not None else Path(CORE_MEMORY_PATH)
         base_dir = self.core_path.parent
-        self.portrait_path = Path(portrait_path) if portrait_path else (base_dir / "portrait.md")
-        self.portraits_dir = Path(portraits_dir) if portraits_dir else (base_dir / "portraits")
+
+        if portrait_path is not None:
+            self.portrait_path = Path(portrait_path)
+        elif custom_paths:
+            self.portrait_path = base_dir / "portrait.md"
+        else:
+            self.portrait_path = Path(PORTRAIT_PATH)
+
+        if portraits_dir is not None:
+            self.portraits_dir = Path(portraits_dir)
+        elif custom_paths:
+            self.portraits_dir = base_dir / "portraits"
+        else:
+            self.portraits_dir = Path(PORTRAITS_DIR)
+
+        self.agent_id = sanitize_agent_id(agent_id) if agent_id is not None else AGENT_ID
+        self.agent_name = (agent_name.strip() if agent_name else "") or (
+            self.agent_id if agent_id is not None else AGENT_NAME
+        )
+
+        if agents_dir is ...:
+            self.agents_dir: Path | None = None if custom_paths else AGENTS_DIR
+        else:
+            self.agents_dir = Path(agents_dir) if agents_dir is not None else None
+
+        self.agent_meta_path = base_dir / "agent.json"
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.init_db()
+        if self.agents_dir is not None:
+            self._write_agent_meta()
+
+    def _write_agent_meta(self) -> None:
+        """在自身目录下维护 agent.json，便于其他 AI 串门时显示清晰可读的伙伴名。"""
+        try:
+            existing = {}
+            if self.agent_meta_path.exists():
+                existing = json.loads(self.agent_meta_path.read_text(encoding="utf-8"))
+            payload = {
+                "agent_id": self.agent_id,
+                "display_name": self.agent_name,
+                "created_at": existing.get("created_at") or now_iso(),
+                "updated_at": now_iso(),
+            }
+            if (
+                existing.get("agent_id") != payload["agent_id"]
+                or existing.get("display_name") != payload["display_name"]
+                or not self.agent_meta_path.exists()
+            ):
+                self.agent_meta_path.write_text(
+                    json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8",
+                )
+        except Exception:
+            pass
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), timeout=5.0)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA busy_timeout=5000;")
+        return conn
+
+    @staticmethod
+    def _connect_readonly(peer_db: Path) -> sqlite3.Connection:
+        """严格以 SQLite 只读 URI + query_only 模式打开其他 AI 的数据库，物理杜绝误写。"""
+        uri = f"file:{peer_db.resolve().as_posix()}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=3.0)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA query_only=ON;")
+        conn.execute("PRAGMA busy_timeout=3000;")
         return conn
 
     def init_db(self) -> None:
@@ -240,7 +319,7 @@ class MemoryStore:
         return self._row_to_record(row)
 
     def touch_memory(self, memory_id: int, wake_archived: bool = False) -> None:
-        """回忆命中后的赫布强化：access_count + 1 并刷新最近访问时间。"""
+        """回忆命中后的赫布强化：仅操作自身数据库，access_count + 1 并刷新最近访问时间。"""
         with self._connect() as conn:
             if wake_archived:
                 conn.execute(
@@ -270,7 +349,7 @@ class MemoryStore:
             return cur.rowcount > 0
 
     def auto_prune_decayed(self, now: datetime | None = None) -> list[dict]:
-        """第一级零消耗自动维护：纯本地把保留分 < FORGET_THRESHOLD 的过期琐事静默归档到 archive 冷库。"""
+        """第一级零消耗自动维护：仅对自身数据库将保留分 < FORGET_THRESHOLD 的过期琐事静默归档。"""
         ref_now = now or now_utc()
         pruned: list[dict] = []
         with self._connect() as conn:
@@ -400,6 +479,8 @@ class MemoryStore:
                 self._set_meta(conn, "effective_core_updates_since_portrait", str(prev_u + 1))
 
         return {
+            "agent_id": self.agent_id,
+            "agent_name": self.agent_name,
             "path": str(self.core_path),
             "char_count": char_count,
             "over_soft_limit": over_limit,
@@ -409,7 +490,301 @@ class MemoryStore:
             "portrait_status": self.get_portrait_status(),
         }
 
-    # --- 第三级：多 AI 署名「成长镜像册（User Portrait）」管理 ---
+    # --- 多 AI 独立日记本发现与严格只读串门（Peer-Read） ---
+
+    @staticmethod
+    def _read_agent_display_name(agent_dir: Path) -> str:
+        meta_file = agent_dir / "agent.json"
+        if meta_file.exists():
+            try:
+                data = json.loads(meta_file.read_text(encoding="utf-8"))
+                name = str(data.get("display_name", "")).strip()
+                if name:
+                    return name
+            except Exception:
+                pass
+        return agent_dir.name
+
+    def _validate_peer_dir(self, agent_id: str) -> Path | None:
+        if not self.agents_dir or not self.agents_dir.exists():
+            return None
+        safe_id = Path(agent_id).name
+        if not safe_id or safe_id != agent_id or safe_id in (".", ".."):
+            return None
+        target = self.agents_dir / safe_id
+        if not target.is_dir():
+            return None
+        try:
+            target.resolve().relative_to(self.agents_dir.resolve())
+        except ValueError:
+            return None
+        return target
+
+    def list_agents(self) -> list[dict]:
+        """列出共享根目录下全部 AI 伙伴的记忆本概况（标注自身 read_write 与其他伙伴 read_only）。"""
+        agents: list[dict] = []
+        if not self.agents_dir or not self.agents_dir.exists():
+            # 兼容单目录模式
+            with self._connect() as conn:
+                w_cnt = conn.execute("SELECT COUNT(*) FROM memories WHERE layer = 'working'").fetchone()[0]
+                a_cnt = conn.execute("SELECT COUNT(*) FROM memories WHERE layer = 'archive'").fetchone()[0]
+                last_act = conn.execute("SELECT MAX(last_accessed) FROM memories").fetchone()[0] or ""
+            return [
+                {
+                    "agent_id": self.agent_id,
+                    "display_name": self.agent_name,
+                    "is_self": True,
+                    "access": "read_write",
+                    "working_count": w_cnt,
+                    "archive_count": a_cnt,
+                    "core_chars": len(self.read_core_memory()),
+                    "last_activity": last_act,
+                    "dir": str(self.db_path.parent),
+                }
+            ]
+
+        for entry in sorted(self.agents_dir.iterdir(), key=lambda p: p.name):
+            if not entry.is_dir():
+                continue
+            aid = entry.name
+            is_self = aid == self.agent_id
+            db_file = entry / "memory.db"
+            core_file = entry / "core_memory.md"
+            if not is_self and not db_file.exists() and not core_file.exists():
+                continue
+
+            display_name = self.agent_name if is_self else self._read_agent_display_name(entry)
+            w_cnt, a_cnt, last_act = 0, 0, ""
+            if db_file.exists():
+                try:
+                    conn = self._connect() if is_self else self._connect_readonly(db_file)
+                    try:
+                        w_cnt = conn.execute("SELECT COUNT(*) FROM memories WHERE layer = 'working'").fetchone()[0]
+                        a_cnt = conn.execute("SELECT COUNT(*) FROM memories WHERE layer = 'archive'").fetchone()[0]
+                        last_act = conn.execute("SELECT MAX(last_accessed) FROM memories").fetchone()[0] or ""
+                    finally:
+                        conn.close()
+                except Exception:
+                    pass
+            core_chars = len(core_file.read_text(encoding="utf-8").strip()) if core_file.exists() else 0
+            agents.append(
+                {
+                    "agent_id": aid,
+                    "display_name": display_name,
+                    "is_self": is_self,
+                    "access": "read_write" if is_self else "read_only",
+                    "working_count": w_cnt,
+                    "archive_count": a_cnt,
+                    "core_chars": core_chars,
+                    "last_activity": last_act,
+                    "dir": str(entry),
+                }
+            )
+        # 自身排在第一位，其余按最近活跃时间倒序
+        agents.sort(key=lambda x: (not x["is_self"], x["last_activity"]), reverse=False)
+        self_list = [a for a in agents if a["is_self"]]
+        peer_list = sorted([a for a in agents if not a["is_self"]], key=lambda x: x["last_activity"], reverse=True)
+        return self_list + peer_list
+
+    def _read_peer_records(
+        self,
+        peer_dir: Path,
+        layer: str | None = None,
+        limit: int = 500,
+    ) -> list[MemoryRecord]:
+        db_file = peer_dir / "memory.db"
+        if not db_file.exists():
+            return []
+        try:
+            conn = self._connect_readonly(db_file)
+            try:
+                if layer:
+                    rows = conn.execute(
+                        "SELECT * FROM memories WHERE layer = ? ORDER BY last_accessed DESC LIMIT ?",
+                        (layer, limit),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT * FROM memories ORDER BY last_accessed DESC LIMIT ?",
+                        (limit,),
+                    ).fetchall()
+                return [self._row_to_record(r) for r in rows]
+            finally:
+                conn.close()
+        except Exception:
+            return []
+
+    def get_peer_records_for_recall(
+        self,
+        agent_id: str = "",
+        include_archived: bool = True,
+        limit_per_peer: int = 500,
+    ) -> list[tuple[str, str, MemoryRecord]]:
+        """供混合语义检索使用的跨 AI 只读记忆加载器。"""
+        if not self.agents_dir or not self.agents_dir.exists():
+            return []
+        layer_filter = None if include_archived else "working"
+        tagged: list[tuple[str, str, MemoryRecord]] = []
+
+        if agent_id:
+            target = self._validate_peer_dir(agent_id)
+            if not target or target.name == self.agent_id:
+                return []
+            disp = self._read_agent_display_name(target)
+            for rec in self._read_peer_records(target, layer=layer_filter, limit=limit_per_peer):
+                tagged.append((target.name, disp, rec))
+            return tagged
+
+        for entry in sorted(self.agents_dir.iterdir(), key=lambda p: p.name):
+            if not entry.is_dir() or entry.name == self.agent_id:
+                continue
+            disp = self._read_agent_display_name(entry)
+            for rec in self._read_peer_records(entry, layer=layer_filter, limit=limit_per_peer):
+                tagged.append((entry.name, disp, rec))
+        return tagged
+
+    def get_peer_highlights(
+        self,
+        top_k: int = PEER_SESSION_TOP_K,
+        now: datetime | None = None,
+    ) -> list[dict]:
+        """纯标准库快速提取其他 AI 伙伴近期最鲜活的若干条工作记忆（只读），用于开场知晓用户跨平台近况。"""
+        if top_k <= 0 or not self.agents_dir or not self.agents_dir.exists():
+            return []
+        ref_now = now or now_utc()
+        candidates: list[dict] = []
+        for entry in sorted(self.agents_dir.iterdir(), key=lambda p: p.name):
+            if not entry.is_dir() or entry.name == self.agent_id:
+                continue
+            disp = self._read_agent_display_name(entry)
+            for rec in self._read_peer_records(entry, layer="working", limit=200):
+                is_anchor = rec.category.lower() in ANCHOR_CATEGORIES
+                ret = calc_retention_score(
+                    rec.last_accessed,
+                    rec.importance,
+                    rec.access_count,
+                    now=ref_now,
+                    base_days=BASE_STABILITY_DAYS,
+                    imp_factor=IMPORTANCE_STABILITY_FACTOR,
+                    acc_factor=ACCESS_STABILITY_FACTOR,
+                    is_anchor=is_anchor,
+                    anchor_mult=ANCHOR_STABILITY_MULTIPLIER,
+                    anchor_bonus=ANCHOR_RETENTION_BONUS,
+                )
+                if ret >= FORGET_THRESHOLD:
+                    candidates.append(
+                        {
+                            "agent_id": entry.name,
+                            "agent_name": disp,
+                            "read_only": True,
+                            "id": rec.id,
+                            "category": rec.category,
+                            "importance": rec.importance,
+                            "retention": ret,
+                            "last_accessed": rec.last_accessed,
+                            "content": rec.content,
+                        }
+                    )
+        candidates.sort(key=lambda x: (x["retention"], x["last_accessed"]), reverse=True)
+        return candidates[:top_k]
+
+    def read_peer_memories(
+        self,
+        agent_id: str = "",
+        layer: str = "working",
+        limit: int = 10,
+        include_core: bool = False,
+    ) -> dict:
+        """只读串门工具：查看某个指定 AI 伙伴（或全部其他 AI 伙伴）的记忆近况与可选核心档案。"""
+        if not self.agents_dir or not self.agents_dir.exists():
+            return {
+                "read_only": True,
+                "note": "当前处于单目录隔离模式，未发现其他 AI 伙伴目录。",
+                "peers": [],
+                "items": [],
+            }
+
+        now = now_utc()
+        layer_arg = None if layer == "all" else layer
+
+        if agent_id:
+            if agent_id == self.agent_id:
+                return {"error": f"{agent_id} 是你自己，请使用 list_memories / read_core_memory 查看自身记忆。"}
+            target = self._validate_peer_dir(agent_id)
+            if not target:
+                available = [a["agent_id"] for a in self.list_agents() if not a["is_self"]]
+                return {"error": f"未找到其他 AI 伙伴 '{agent_id}'。可用伙伴：{available}"}
+            disp = self._read_agent_display_name(target)
+            fetch_limit = max(limit * 5, 200)
+            recs = self._read_peer_records(target, layer=layer_arg, limit=fetch_limit)
+            items = []
+            for r in recs:
+                is_anchor = r.category.lower() in ANCHOR_CATEGORIES
+                ret = calc_retention_score(
+                    r.last_accessed,
+                    r.importance,
+                    r.access_count,
+                    now=now,
+                    base_days=BASE_STABILITY_DAYS,
+                    imp_factor=IMPORTANCE_STABILITY_FACTOR,
+                    acc_factor=ACCESS_STABILITY_FACTOR,
+                    is_anchor=is_anchor,
+                    anchor_mult=ANCHOR_STABILITY_MULTIPLIER,
+                    anchor_bonus=ANCHOR_RETENTION_BONUS,
+                )
+                items.append(
+                    {
+                        "agent_id": target.name,
+                        "agent_name": disp,
+                        "read_only": True,
+                        "id": r.id,
+                        "layer": r.layer,
+                        "category": r.category,
+                        "importance": r.importance,
+                        "retention": ret,
+                        "tags": r.tags,
+                        "last_accessed": r.last_accessed,
+                        "content": r.content,
+                    }
+                )
+            items.sort(key=lambda x: (x["retention"], x["last_accessed"]), reverse=True)
+            items = items[:limit]
+            res: dict = {
+                "agent_id": target.name,
+                "agent_name": disp,
+                "read_only": True,
+                "count": len(items),
+                "items": items,
+                "reminder": "以上内容来自其他 AI 伙伴的记忆本（只读参考），可用于了解用户近况，请勿冒充对方身份或照搬对方人设。",
+            }
+            if include_core:
+                core_file = target / "core_memory.md"
+                res["core_memory"] = (
+                    core_file.read_text(encoding="utf-8").strip() if core_file.exists() else ""
+                )
+            return res
+
+        # 未指定 agent_id：聚合全部其他 AI 伙伴的近期鲜活记忆
+        peers = [a for a in self.list_agents() if not a["is_self"]]
+        items = self.get_peer_highlights(top_k=limit, now=now)
+        return {
+            "read_only": True,
+            "peer_count": len(peers),
+            "peers": [
+                {
+                    "agent_id": p["agent_id"],
+                    "display_name": p["display_name"],
+                    "working_count": p["working_count"],
+                    "last_activity": p["last_activity"],
+                }
+                for p in peers
+            ],
+            "count": len(items),
+            "items": items,
+            "reminder": "以上内容来自其他 AI 伙伴的记忆本（只读参考），可用于了解用户近况，请勿冒充对方身份或照搬对方人设。",
+        }
+
+    # --- 共享「成长镜像册（User Portrait）」管理 ---
 
     def list_portrait_snapshots(self) -> list[dict]:
         if not self.portraits_dir.exists():
@@ -434,7 +809,7 @@ class MemoryStore:
 
     def get_portrait_status(self) -> dict:
         """
-        第三级级联触发评估（防单次大改打爆，无死板日历锁）：
+        级联触发评估（防单次大改打爆，无死板日历锁）：
           条件 A：自上次画像以来深层核心记忆累计经历 >= 3 轮实质更新（单次最多 +1）；
           条件 B：自上次画像以来新沉淀 >= 4 条情感锚点 且 至少经历 >= 1 轮实质深层记忆更新。
         """
@@ -490,10 +865,10 @@ class MemoryStore:
         cleaned = cleaned.strip("-._")
         return cleaned[:40] or "AI"
 
-    def write_portrait(self, content: str, author: str, summary: str = "") -> dict:
-        author_clean = author.strip()
+    def write_portrait(self, content: str, author: str = "", summary: str = "") -> dict:
+        author_clean = author.strip() or (self.agent_name if self.agent_name != "default" else "")
         if not author_clean:
-            raise ValueError("必须填写执笔 AI 署名（author），例如 'Gemini (Antigravity)' 或 'Claude Code'。")
+            raise ValueError("必须填写执笔 AI 署名（author），例如 'Gemini (Antigravity)' 或 'DeepSeek Harness'。")
 
         body = content.strip()
         ts_iso = now_iso()
@@ -510,7 +885,6 @@ class MemoryStore:
             "> **流动声明**：本页仅代表执笔 AI 截至此刻基于真实记忆所看见的你，绝非固定标签，欢迎随时推翻或由不同 AI 续写新视角。"
         )
 
-        # 若正文尚未包含署名头部，自动加上清晰统一的署名元信息栏
         if "执笔 AI" not in body[:240]:
             full_doc = "\n".join(meta_lines) + "\n\n" + body + "\n"
         else:
@@ -520,7 +894,6 @@ class MemoryStore:
         self.portraits_dir.mkdir(parents=True, exist_ok=True)
         self.portrait_path.write_text(full_doc, encoding="utf-8")
 
-        # 永久归档一份带日期和 AI 署名的不可变快照（绝不覆盖历代视角）
         slug = self._safe_author_slug(author_clean)
         snap_name = f"{file_stamp}_{slug}.md"
         snap_path = self.portraits_dir / snap_name
@@ -576,8 +949,13 @@ class MemoryStore:
             ]
         core_text = self.read_core_memory()
         core_chars = len(core_text)
+        peers = [a for a in self.list_agents() if not a["is_self"]]
         return {
+            "agent_id": self.agent_id,
+            "agent_name": self.agent_name,
+            "our_live_home": str(OUR_LIVE_HOME),
             "data_dir": str(self.db_path.parent),
+            "portrait_path": str(self.portrait_path),
             "core_memory_chars": core_chars,
             "core_memory_soft_limit": CORE_MEMORY_SOFT_LIMIT_CHARS,
             "core_over_soft_limit": (
@@ -586,6 +964,7 @@ class MemoryStore:
             "working_count": w_cnt,
             "archive_count": a_cnt,
             "categories": cats,
+            "peers": peers,
             "sleep_status": sleep_status,
             "portrait_status": portrait_status,
         }

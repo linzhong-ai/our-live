@@ -4,6 +4,26 @@
 
 ---
 
+## [v1.3.0] - 2026-12-27（统一根目录 `~/.our-live/` · 各 AI 独立日记本自写 + 跨 AI 只读串门）
+
+### 相比 `v1.2.0` 的核心升级
+1. **全新「统一共享根目录（`~/.our-live/`）+ 各 AI 独立日记本 + 跨 AI 只读串门」架构**
+   - 彻底解决多 AI 各自装在不同目录导致记忆分家、或混写同一个文件导致人设串台与并发覆盖的痛点：
+     - **默认统一根目录**：`~/.our-live/`（模型共享于 `~/.our-live/models/bge-small-zh-v1.5/`，全电脑仅下载一次）；
+     - **各自执笔、互不篡改**：每个 AI 在 `~/.our-live/agents/<agent_id>/` 拥有自己专属的 `core_memory.md`、`memory.db` 和 `agent.json`，所有写入工具仅修改自身目录，绝不覆盖其他 AI 的记忆与人设；
+     - **物理级严格只读串门**：跨 AI 读取其他伙伴的 `memory.db` 强制启用 SQLite `mode=ro` + `PRAGMA query_only=ON` 双重只读锁，且不对其触发写入或赫布修改。
+2. **自然知晓跨平台近况，同时严防人设串台**
+   - **开场轻度透传**：`SessionStart` 钩子与 `read_core_memory()` 会额外透传最多 3 条（`OUR_LIVE_PEER_SESSION_TOP_K` 可调）来自其他 AI 伙伴的最新鲜活工作记忆（清晰标注 `[来自 <伙伴名>（只读）]`），**绝不注入对方 `core_memory.md` 或 `portrait.md` 正文**；
+   - **跨 AI 联合检索**：`recall_memory(..., scope="all")` 默认同时检索自身与全部其他 AI 伙伴的记忆库，每条结果清晰标注 `agent_id` / `agent_name` / `is_self` / `read_only`，按需支持 `scope="self"` 或指定单个伙伴 `agent_id`。
+3. **新增 2 个串门工具（全套升级至 14 个 MCP 工具）与排序体验优化**
+   - 新增 `list_agents()`（查看同目录下全部 AI 伙伴及读写权限）与 `read_peer_memories(agent_id, limit, include_core)`（只读翻看其他 AI 伙伴的近期日记）；
+   - 优化 `read_peer_memories` 与 `list_memories` 的排序逻辑：先在足够宽的候选集中按实时保留分（含情感锚点 `1.6×` 加成）排序再截断 `limit`，防止批量导入的同秒毫秒时间差截掉高权重情感锚点；
+   - 明确成长镜像册主角规范：在 `update_portrait` 工具说明、`skills/user-portrait/SKILL.md` 与 `rules/AGENTS.md` 中强调侧写主角是**“执笔 AI 眼中的用户本人”**，避免写偏成 AI 自传；同时支持 `author` 留空时自动回退至 `OUR_LIVE_AGENT_NAME`。
+4. **一键无损迁移 & 钩子身份同步**
+   - `install.py` 新增 `--home` / `--agent-id` / `--agent-name` 参数，自动生成 `local_agent.json`（让不透传 env 的 `SessionStart` 钩子也能精确识别自身身份），并自动无损迁移旧版 `data/` 记忆与模型至 `~/.our-live/`；老用户仅覆盖代码时亦自动兜底兼容旧目录。
+
+---
+
 ## [v1.2.0] - 2026-12-27（多 AI 共写「成长镜像册」& 防单次打爆级联触发）
 
 ### 相比 `v1.1.0` 的核心升级
