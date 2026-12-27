@@ -1,6 +1,6 @@
 # Our Live · 本地类人脑长期记忆系统（支持 Antigravity 及全平台 MCP 智能体）
 
-**简体中文** | [English](README_EN.md)
+**简体中文** | [English](README_EN.md) | [更新日志 (Changelog)](CHANGELOG.md)
 
 > **Local, brain-inspired persistent memory for AI agents** — combining an Ebbinghaus forgetting curve, Hebbian recall reinforcement, offline INT8 ONNX Chinese semantic + BM25 hybrid retrieval, and sleep consolidation.
 >
@@ -8,6 +8,20 @@
 
 ---
 
+## 📑 目录（点击直达）
+
+- [🪄 傻瓜版教程：让你的 AI 帮你一键装](#beginner-guide)
+- [🌐 多平台适配指南（全平台 MCP & 共享大脑）](#multi-platform)
+- [✨ 核心特性与三层类人脑架构](#architecture)
+- [💻 开发者手动安装（命令行版）](#manual-install)
+- [🧰 内置 9 大 MCP 工具与睡眠重放技能](#mcp-tools)
+- [📋 版本更新记录（对比前一版）](#release-notes)
+- [🎨 个性化定制与参数调优（进阶扩展）](#customization)
+- [📁 仓库目录结构与隐私安全说明](#structure-privacy)
+
+---
+
+<a id="beginner-guide"></a>
 ## 🪄 傻瓜版教程：不会写代码？直接让你的 AI 帮你装！
 
 你**不需要懂 Git、Python 或命令行**——只要你手里已经有一个能帮你操作电脑或执行命令的 AI 智能体，直接把下面对应的“指令话术”复制发给它，它就会全程帮你下好、装好、配好、测好！
@@ -40,6 +54,7 @@
 
 ---
 
+<a id="multi-platform"></a>
 ## 🌐 多平台适配说明（Antigravity / DeepSeek / ChatGPT / Claude / Cursor 等）
 
 `our-live` 由三部分解耦组成：**① MCP 记忆引擎（`server/memory_mcp.py`）**、**② 相处准则（`rules/AGENTS.md`）**、**③ 开场唤醒钩子（`server/session_hook.py`）**，不同平台按能力无缝适配：
@@ -90,29 +105,23 @@ OUR_LIVE_DATA_DIR = "C:/你的安装路径/our-live/data"
 >
 > `每次新对话首轮，请先静默调用 read_core_memory() 与 list_memories(layer="working", limit=6) 了解长期核心记忆与近期鲜活动态。`
 
-> **进阶玩法 · 多 AI 共享同一个记忆库**：
-> 只要在不同平台（比如 Antigravity + Codex + DeepSeek Harness）的 MCP 配置里，把环境变量 `OUR_LIVE_DATA_DIR` 指向**同一个本地 `data/` 文件夹**，你的多个 AI 就能共享同一份不断成长的本地记忆（SQLite 已开启 WAL 并发模式）！
-
 ---
 
-## 核心特性
+<a id="architecture"></a>
+## ✨ 核心特性与三层类人脑架构
 
-- **三层类人脑架构**：长期核心皮层（明文 Markdown）+ 海马体动态池（SQLite）+ 冷档案库（零常驻上下文占用）。
+- **三层类人脑架构**：长期核心皮层（明文 Markdown）+ 无容量上限的海马体动态池（SQLite）+ 冷档案库（平时 0 上下文占用）。
 - **毫秒级启动零卡顿**：`SessionStart` 钩子仅依赖 Python 标准库，新对话开启时 `< 60 ms` 完成核心记忆与鲜活近况注入。
-- **纯离线中文语义 + BM25 混合检索**：基于 `onnxruntime` 运行量化版 `bge-small-zh-v1.5`（约 23 MB，纯 CPU 单次热推理 ~2 ms），支持跨词联想，并内置余弦底噪截断防串台。
-- **改良艾宾浩斯遗忘 + 赫布强化**：重要度越高、被反复回忆越多的记忆衰减越慢；久未提及的琐事在“睡眠重放”中自动沉入冷库，强线索下仍可重新唤起。
+- **纯离线中文语义 + BM25 混合检索**：基于 `onnxruntime` 运行量化版 `bge-small-zh-v1.5`（约 23 MB，纯 CPU 单次热推理 ~1.5 ms），支持跨词联想，并内置余弦底噪截断防串台。
+- **改良艾宾浩斯遗忘 + 赫布强化**：重要度越高、被反复回忆越多的记忆衰减越慢；久未提及的琐事在“睡眠重放”中自动沉入冷库，强线索下仍可重新唤起（冷库记忆被唤起满 2 次自动复活回海马体）。
 - **两项核心相处准则**（内置于 `rules/AGENTS.md`）：
   1. **防刻板印象最高铁律**：记忆是用来接住对方的，不是用来框住对方的；永远以当下此刻的真实表达为准。
   2. **场景隔离原则**：查报错、写代码、配工具时干脆高效，不强行引用闲聊记忆或玩无关的梗。
 - **100% 本地透明隐私**：所有记忆保存在本机 `data/` 目录，纯文本 + SQLite，随时可查看、编辑、归档或彻底删除，零数据上传。
 
----
-
-## 三层记忆架构
-
 ```mermaid
 flowchart LR
-    Start["新对话开启<br/>SessionStart Hook / 首轮自动唤醒"] --> Core["第一层：核心皮层<br/>data/core_memory.md<br/>(800~1200 字明文)"]
+    Start["新对话开启<br/>SessionStart Hook / 首轮自动唤醒"] --> Core["第一层：核心皮层<br/>data/core_memory.md<br/>(精炼明文档案)"]
     Start --> Working["第二层：海马体动态池<br/>data/memory.db (working)<br/>按艾宾浩斯保留分取 Top-K"]
     Chat["对话中按需回忆 / 写入<br/>标准 MCP: our-live-memory"] --> Working
     Chat <-->|"ONNX 语义 + jieba BM25<br/>混合检索 & 赫布强化"| Archive["第三层：冷档案库<br/>data/memory.db (archive)<br/>(平时 0 上下文占用)"]
@@ -131,7 +140,8 @@ flowchart LR
 
 ---
 
-## 开发者手动安装（命令行版）
+<a id="manual-install"></a>
+## 💻 开发者手动安装（命令行版）
 
 环境要求：**Python 3.10+**。
 
@@ -150,7 +160,8 @@ python install.py --in-place --mirror modelscope
 
 ---
 
-## 内置 MCP 工具（`our-live-memory`）
+<a id="mcp-tools"></a>
+## 🧰 内置 9 大 MCP 工具与睡眠重放技能
 
 | 工具名 | 说明 |
 | :--- | :--- |
@@ -160,7 +171,7 @@ python install.py --in-place --mirror modelscope
 | `update_memory` | 覆写更新已有记忆并重新计算向量 |
 | `forget_memory` | 默认归档至冷库，`hard_delete=True` 时彻底删除 |
 | `read_core_memory` | 读取长期核心皮层 `core_memory.md` 全文 |
-| `update_core_memory` | 覆写精简后的长期核心记忆（内置 1200 字软上限提示） |
+| `update_core_memory` | 覆写精简后的长期核心记忆 |
 | `sleep_consolidate` | 睡眠重放分析/执行：低于阈值自动沉入冷库，筛出待晋升核心记忆候选 |
 | `memory_stats` | 查看记忆库统计信息（字数、活跃条数、冷库条数、分类） |
 
@@ -168,7 +179,55 @@ python install.py --in-place --mirror modelscope
 
 ---
 
-## 仓库目录结构
+<a id="release-notes"></a>
+## 📋 版本更新记录（对比前一版）
+
+> 每次发版都会在此清晰列出**相对前一版本的新增与变更**，完整历史见 [CHANGELOG.md](CHANGELOG.md)。
+
+### `v1.0.0`（2026-12-26 · 首次开源发布）
+- 搭建完整的三层类人脑本地记忆架构（核心皮层 + 海马体 + 冷档案库）与 `<60ms` 纯标准库 `SessionStart` 钩子；
+- 集成 23 MB 离线 INT8 ONNX 中文语义模型 + `jieba` BM25 混合检索、艾宾浩斯衰减与赫布强化、9 大 MCP 工具与睡眠重放技能；
+- 附带跨平台一键安装脚本 `install.py`、中英双语文档与零代码 AI 代装提示词。
+
+---
+
+<a id="customization"></a>
+## 🎨 个性化定制与参数调优（进阶扩展）
+
+`our-live` 的全部算法超参、相处风格和存储路径都高度解耦，你可以像调教自己的专属搭档一样自由改造：
+
+### 1. 算法与记忆曲线参数（修改 `server/config.py`）
+
+| 参数名 | 默认值 | 作用说明 | 怎么调更符合你的习惯？ |
+| :--- | :---: | :--- | :--- |
+| `BASE_STABILITY_DAYS` | `3.0` | 基础记忆半衰期（天） | 希望 AI 记性更长、忘得更慢 → 调大到 `5.0 ~ 7.0`；偏好极简轻盈 → 调小到 `1.5 ~ 2.0` |
+| `IMPORTANCE_STABILITY_FACTOR` | `0.8` | 重要度（1～5）拉长半衰期的系数 | 调大后，高星记忆与低星琐事的留存差距会拉得更开 |
+| `ACCESS_STABILITY_FACTOR` | `0.5` | 赫布回忆强化系数 | 调大后，经常聊起的话题会更牢固地停留在海马体中 |
+| `FORGET_THRESHOLD` | `0.25` | 遗忘归档线 | 调高（如 `0.35`）会更积极地把旧事沉入冷库；调低（如 `0.15`）会在海马体留更久 |
+| `SESSION_TOP_K` | `6` | 每次新对话自动注入的海马体条数 | 活跃项目多可调到 `8 ~ 10`；想极限省开场 Token 可调到 `3 ~ 4` |
+| `HYBRID_ALPHA` | `0.75` | 语义向量权重（其余为 BM25 词面） | 偏爱“不提原词也能懂”保持 `0.75`；有很多冷门代码/术语想强调精确关键词可调到 `0.60` |
+| `SEMANTIC_NOISE_FLOOR` | `0.45` | 中文向量底噪截断线 | 觉得回忆太“保守”漏掉线索 → 略降至 `0.42`；觉得偶尔误触发无关记忆 → 略升至 `0.48` |
+| `RECALL_MIN_SCORE` | `0.24` | 最终综合得分截断线 | 越低越容易召回，越高越严谨防串台 |
+| `DUPLICATE_SIM_THRESHOLD` | `0.90` | 写入去重合并阈值 | 低于此值存为新条，高于此值自动原地合并更新 |
+| `CORE_MEMORY_SOFT_LIMIT_CHARS` | `1200` | `core_memory.md` 软上限提示字数 | 不截断内容，仅作精炼提醒；希望写得更丰满可直接改大（例如 `2500`） |
+
+### 2. 免改代码的环境变量配置（可在 `mcp_config.json` 的 `env` 中直接设置）
+
+| 环境变量 | 作用与进阶玩法 |
+| :--- | :--- |
+| `OUR_LIVE_DATA_DIR` | 指定 `core_memory.md` 和 `memory.db` 的存放目录。**进阶玩法：在 Antigravity、Codex、Claude Code、DeepSeek Harness 中把它指向同一个本地文件夹，即可让多个 AI 共享同一颗大脑（SQLite WAL 并发安全）！** |
+| `OUR_LIVE_MODEL_DIR` | 指定自定义本地 ONNX 模型文件夹路径（例如切换英文模型 `bge-small-en-v1.5` 或多语言模型） |
+| `OUR_LIVE_EMBEDDING_MODEL` | 模型名称标识（当包含 `bge-` 且含 `zh` 时自动拼接 BGE 中文检索前缀；切换英文/多语模型时设为对应模型名即可关闭中文前缀） |
+
+### 3. 定制 AI 的相处性格与记忆边界
+
+- **微调相处风格**：直接编辑 `rules/AGENTS.md`。你可以按自己的喜好调整语气（例如更幽默、更克制、或增加“写入新记忆前先向我确认”等个人规则）。
+- **编辑个人核心画像**：直接用任意文本编辑器打开 `data/core_memory.md`（首次安装后由模板生成），你写进去的每一条都会在下次对话 `< 60 ms` 生效。
+
+---
+
+<a id="structure-privacy"></a>
+## 📁 仓库目录结构与隐私安全说明
 
 ```text
 our-live/
@@ -177,6 +236,7 @@ our-live/
 ├── mcp_config.example.json        # MCP 配置模板（install.py 会生成本机 mcp_config.json）
 ├── install.py                     # 跨平台一键安装与模型下载脚本
 ├── requirements.txt               # 精简 Python 依赖（仅 5 个包）
+├── CHANGELOG.md                   # 版本更新日志
 ├── data/
 │   └── core_memory.example.md     # 长期核心记忆模板（个人真实数据已在 .gitignore 中排除）
 ├── rules/
@@ -196,13 +256,9 @@ our-live/
     └── verify_our_live.py         # 端到端功能、性能与防误触发验证脚本
 ```
 
----
-
-## 隐私与安全说明
-
+### 隐私与安全说明
 - `.gitignore` 已默认屏蔽 `data/core_memory.md`、`data/memory.db*`、`data/bge-small-zh-v1.5/`、`mcp_config.json` 与 `.venv/`。
 - 如果你 Fork 本仓库或基于本仓库二次开发，**切勿将自己的 `data/core_memory.md` 或 `data/memory.db` 提交到公开仓库**。
 
-## License
-
+### License
 本项目采用 [MIT License](LICENSE) 开源，欢迎自由使用、修改与提交 PR。
