@@ -1,7 +1,7 @@
 {
   "name": "our-live",
   "displayName": "Our Live",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Local brain-inspired persistent memory system with unified ~/.our-live home, per-AI private notebooks + read-only cross-AI peer awareness, Ebbinghaus decay + 1.6x emotional anchor boost, offline INT8 ONNX semantic + BM25 recall, zero-cron high-watermark sleep, multi-AI Growth Mirror Portrait, and autonomous Self & Relationship Reflection Note.",
   "suggestedPrompts": [
     "看看 our-live 现在的记忆状态、所有 AI 伙伴和水位",

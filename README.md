@@ -1,4 +1,4 @@
-# Our Live · 本地类人脑长期记忆系统（v2.0.0 · 三轴心智 & 多 AI 共享园区）
+# Our Live · 本地类人脑长期记忆系统（v2.0.1 · 三轴心智 & 多 AI 共享园区）
 
 **简体中文** | [English](README_EN.md) | [完整更新日志 (Changelog)](CHANGELOG.md)
 
@@ -25,7 +25,9 @@
 <a id="whats-new"></a>
 ## 🆕 本版更新亮点（`v2.0.0` 相比 `v1.3.0` 强在哪？）
 
-> 面向老用户快速了解二代架构升级收益；历代完整演进（`v1.0` → `v1.3` → `v2.0`）请查看 👉 **[CHANGELOG.md](CHANGELOG.md)**。
+> 面向老用户快速了解二代架构升级收益；历代完整演进（`v1.0` → `v1.3` → `v2.0` → `v2.0.1`）请查看 👉 **[CHANGELOG.md](CHANGELOG.md)**。
+>
+> **🔧 `v2.0.1` 工程加固补丁**：新增共享画像跨平台文件锁与 `os.replace` 原子落盘（防多 AI 并发覆盖）、离线模型下载 SHA256 完整性校验、依赖主版本上限，以及 `install.py` 升级前自动备份用户修改的 `AGENTS.md` / `config.py`。
 
 | 维度 | `v1.3.0`（上一版） | `v2.0.0`（二代完整架构） | 带来的实际好处 |
 | :--- | :--- | :--- | :--- |
@@ -122,7 +124,7 @@
 ```
 *(Windows 下 `command` 为 `C:\\你的安装路径\\our-live\\.venv\\Scripts\\python.exe`，`OUR_LIVE_HOME` 为 `C:\\Users\\<用户名>\\.our-live`。)*
 
-**TOML**（OpenAI Codex CLI `~/.codex/config.toml`）：
+**TOML**（OpenAI Codex CLI `~/.codex/config.toml`；*注：该路径针对 Codex CLI，Codex 桌面端请按客户端实际 MCP 配置入口确认*）：
 
 ```toml
 [mcp_servers.our-live-memory]
@@ -282,7 +284,8 @@ our-live/
 ```
 
 ### 隐私与安全说明
-- 所有个人记忆、侧写与手记默认存于仓库之外的 `~/.our-live/`，`.gitignore` 同时屏蔽一切真实数据文件、`mcp_config.json`、`local_agent.json` 与 `.venv/`。Fork 二次开发时切勿提交个人记忆文件。
+- 所有个人记忆、侧写与手记默认存于仓库之外的 `~/.our-live/`，`.gitignore` 同时屏蔽一切真实数据文件、`mcp_config.json`、`local_agent.json`、`.upgrade_backups/` 与 `.venv/`。Fork 二次开发时切勿提交个人记忆文件。
+- **关于明文存储**：本插件刻意采用未加密的明文 Markdown + SQLite，以换取 100% 透明与随时可手动编辑；本机同权限进程可读，公共电脑请配合操作系统用户隔离或磁盘加密（如 BitLocker / FileVault）使用。
 
 ### License
 本项目采用 [MIT License](LICENSE) 开源，欢迎使用、交流与提交 PR。

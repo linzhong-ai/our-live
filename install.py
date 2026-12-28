@@ -1,5 +1,5 @@
 """
-Our Live 跨平台一键安装脚本（v2.0.0 · Windows / macOS / Linux，仅依赖 Python 3.10+ 标准库）。
+Our Live 跨平台一键安装脚本（v2.0.1 · Windows / macOS / Linux，仅依赖 Python 3.10+ 标准库）。
 
 功能：
 1. 将插件文件部署到 Antigravity 全局插件目录（默认 ~/.gemini/config/plugins/our-live），或在当前目录就地配置；
@@ -12,6 +12,7 @@ Our Live 跨平台一键安装脚本（v2.0.0 · Windows / macOS / Linux，仅�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -30,6 +31,20 @@ MODEL_FILES = [
     ("tokenizer_config.json", "tokenizer_config.json"),
     ("special_tokens_map.json", "special_tokens_map.json"),
     ("config.json", "config.json"),
+]
+
+# 官方 Xenova/bge-small-zh-v1.5 INT8 离线模型 SHA256 完整性校验表
+MODEL_SHA256 = {
+    "model_quantized.onnx": "15b717c382bcb518ba457b93ea6850ede7f4f1cd8937454aa06972366cd19bcc",
+    "tokenizer.json": "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26",
+    "tokenizer_config.json": "e6f3b96db926a37d4039995fbf5ad17de158dfb8f6343d607e4dbaad18d75f5a",
+    "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+    "config.json": "d4193ead3a810fd694fa8a31d7fc72fbaebc0668b603e398734bf2f6538ff42f",
+}
+
+USER_CUSTOMIZABLE_FILES = [
+    "rules/AGENTS.md",
+    "server/config.py",
 ]
 
 MIRRORS = {
@@ -68,6 +83,33 @@ def venv_python(root: Path) -> Path:
     return root / ".venv" / "bin" / "python"
 
 
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def backup_custom_files(src_root: Path, dst_root: Path) -> None:
+    """升级覆盖前检测用户可能自定义修改的文件（如 rules/AGENTS.md、server/config.py），自动留存备份。"""
+    changed: list[tuple[str, Path]] = []
+    for rel in USER_CUSTOMIZABLE_FILES:
+        dst = dst_root / rel
+        src = src_root / rel
+        if dst.exists() and src.exists() and _sha256_file(dst) != _sha256_file(src):
+            changed.append((rel, dst))
+    if not changed:
+        return
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    bak_root = dst_root / ".upgrade_backups" / stamp
+    for rel, dst in changed:
+        out = bak_root / rel
+        out.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dst, out)
+    print(f"      已自动备份你自定义修改的文件到：{bak_root}")
+
+
 def copy_plugin_files(src_root: Path, dst_root: Path) -> None:
     if src_root.resolve() == dst_root.resolve():
         print(f"[1/5] 已在目标目录中，跳过复制：{dst_root}")
@@ -75,6 +117,7 @@ def copy_plugin_files(src_root: Path, dst_root: Path) -> None:
 
     print(f"[1/5] 部署插件文件到：{dst_root}")
     dst_root.mkdir(parents=True, exist_ok=True)
+    backup_custom_files(src_root, dst_root)
     for rel in COPY_ITEMS:
         src = src_root / rel
         dst = dst_root / rel
@@ -114,21 +157,29 @@ def download_file(url: str, dest: Path) -> None:
         shutil.copyfileobj(resp, fh)
 
 
-def download_model(target: Path, shared_home: Path, mirror: str) -> Path:
+def download_model(target: Path, shared_home: Path, mirror: str, verify_hash: bool = True) -> Path:
     model_dir = shared_home / "models" / "bge-small-zh-v1.5"
     legacy_model_dir = target / "data" / "bge-small-zh-v1.5"
 
-    # 若旧插件目录已有模型而共享目录尚未有，直接无损复用复制到共享目录，免重复下载
     if not (model_dir / "tokenizer.json").exists() and (legacy_model_dir / "tokenizer.json").exists():
         model_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(legacy_model_dir, model_dir, dirs_exist_ok=True)
         print(f"[3/5] 已复用本机旧模型至全局共享目录：{model_dir}")
-        return model_dir
 
     model_dir.mkdir(parents=True, exist_ok=True)
-    missing = [(src, dst) for src, dst in MODEL_FILES if not (model_dir / dst).exists()]
+
+    def _is_valid(dst_name: str) -> bool:
+        p = model_dir / dst_name
+        if not p.exists():
+            return False
+        if not verify_hash:
+            return True
+        expected = MODEL_SHA256.get(dst_name)
+        return (not expected) or (_sha256_file(p) == expected)
+
+    missing = [(src, dst) for src, dst in MODEL_FILES if not _is_valid(dst)]
     if not missing:
-        print(f"[3/5] 全局共享 ONNX 模型已就绪：{model_dir}")
+        print(f"[3/5] 全局共享 ONNX 模型已就绪（SHA256 完整性校验通过）：{model_dir}")
         return model_dir
 
     mirror_order = (
@@ -136,7 +187,7 @@ def download_model(target: Path, shared_home: Path, mirror: str) -> Path:
         if mirror == "modelscope"
         else ["huggingface", "modelscope"]
     )
-    print(f"[3/5] 下载离线 INT8 中文向量模型（约 23 MB，全电脑共享）到：{model_dir}")
+    print(f"[3/5] 下载离线 INT8 中文向量模型（约 23 MB，全电脑共享 + SHA256 校验）到：{model_dir}")
     for src_rel, dst_name in missing:
         dest = model_dir / dst_name
         last_err: Exception | None = None
@@ -145,16 +196,20 @@ def download_model(target: Path, shared_home: Path, mirror: str) -> Path:
             print(f"      -> [{m}] {dst_name} ...")
             try:
                 download_file(url, dest)
+                if verify_hash and dst_name in MODEL_SHA256:
+                    actual = _sha256_file(dest)
+                    if actual != MODEL_SHA256[dst_name]:
+                        raise ValueError(f"SHA256 不匹配（got {actual[:12]}...）")
                 last_err = None
                 break
             except Exception as exc:
                 last_err = exc
                 if dest.exists():
                     dest.unlink(missing_ok=True)
-                print(f"         下载失败（{exc}），尝试备用源...")
+                print(f"         下载/校验失败（{exc}），尝试备用源...")
         if last_err is not None:
             raise RuntimeError(
-                f"模型文件 {dst_name} 下载失败，请检查网络或尝试 `--mirror modelscope`：{last_err}"
+                f"模型文件 {dst_name} 下载或完整性校验失败，请检查网络或尝试 `--mirror modelscope`：{last_err}"
             )
     return model_dir
 
@@ -321,6 +376,7 @@ def main() -> None:
         help="ONNX 中文向量模型下载源（中国大陆用户推荐 --mirror modelscope）",
     )
     parser.add_argument("--skip-verify", action="store_true", help="跳过安装后的端到端自检测试")
+    parser.add_argument("--skip-hash-check", action="store_true", help="跳过 ONNX 模型 SHA256 校验（仅替换自定义模型时使用）")
     args = parser.parse_args()
 
     target = src_root if args.in_place else args.target.expanduser().resolve()
@@ -333,12 +389,12 @@ def main() -> None:
 
     copy_plugin_files(src_root, target)
     py_exe = setup_venv(target)
-    model_dir = download_model(target, shared_home, args.mirror)
+    model_dir = download_model(target, shared_home, args.mirror, verify_hash=not args.skip_hash_check)
     write_configs(target, py_exe, shared_home, agent_id, agent_name)
     if not args.skip_verify:
         run_verify(target, py_exe, model_dir)
 
-    print("\n✅ Our Live v2.0.0 安装完成！")
+    print("\n✅ Our Live v2.0.1 安装完成！")
     print(f"   代码目录：{target}")
     print(f"   全电脑统一共享根目录：{shared_home}")
     print(f"   当前 AI 专属日记本（可读可写）：{shared_home / 'agents' / agent_id}")

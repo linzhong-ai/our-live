@@ -1,4 +1,4 @@
-# Our Live · Local Brain-Inspired Long-Term Memory for AI Agents (v2.0.0)
+# Our Live · Local Brain-Inspired Long-Term Memory for AI Agents (v2.0.1)
 
 [简体中文](README.md) | **English** | [Full Changelog](CHANGELOG.md)
 
@@ -25,7 +25,9 @@
 <a id="whats-new"></a>
 ## 🆕 What's New in `v2.0.0` (Compared to `v1.3.0`)
 
-> Quick summary of how `v2.0.0` elevates `v1.3.0`. See the full history (`v1.0` → `v2.0`) in **[CHANGELOG.md](CHANGELOG.md)**.
+> Quick summary of how `v2.0.0` elevates `v1.3.0`. See the full history (`v1.0` → `v2.0.1`) in **[CHANGELOG.md](CHANGELOG.md)**.
+>
+> **🔧 `v2.0.1` Hardening Patch**: Adds cross-platform file locking + atomic `os.replace` writes for shared portraits, SHA256 integrity checks for ONNX model downloads, dependency upper bounds, and automatic `.upgrade_backups/` preservation of customized `AGENTS.md` / `config.py`.
 
 | Area | `v1.3.0` (Previous) | `v2.0.0` (2nd-Gen Modular Architecture) | Why It's Better |
 | :--- | :--- | :--- | :--- |
@@ -108,7 +110,7 @@
   }
 }
 ```
-*(Windows: `C:\\path\\to\\our-live\\.venv\\Scripts\\python.exe` and `C:\\Users\\<user>\\.our-live`. Codex CLI uses TOML `[mcp_servers.our-live-memory]` in `~/.codex/config.toml`.)*
+*(Windows: `C:\\path\\to\\our-live\\.venv\\Scripts\\python.exe` and `C:\\Users\\<user>\\.our-live`. Codex CLI uses TOML `[mcp_servers.our-live-memory]` in `~/.codex/config.toml`; for Codex Desktop, verify your client's MCP config path first.)*
 
 ---
 
@@ -252,7 +254,8 @@ our-live/
 ```
 
 ### Privacy & Security
-- Personal memories, portraits, and self-notes live outside the repository in `~/.our-live/`; `.gitignore` also excludes legacy `data/` real files, `mcp_config.json`, `local_agent.json`, and `.venv/`. Never commit personal memory data when forking.
+- Personal memories, portraits, and self-notes live outside the repository in `~/.our-live/`; `.gitignore` also excludes legacy `data/` real files, `mcp_config.json`, `local_agent.json`, `.upgrade_backups/`, and `.venv/`. Never commit personal memory data when forking.
+- **Unencrypted by Design**: Files are stored as plain Markdown and SQLite for full transparency and direct editability (not encrypted at rest); rely on OS user isolation or full-disk encryption (BitLocker / FileVault) on shared machines.
 
 ### License
 Released under the [MIT License](LICENSE). Contributions and PRs are welcome!

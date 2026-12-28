@@ -223,8 +223,31 @@ def main() -> None:
     for req in ("remember", "recall_memory", "list_agents", "read_peer_memories", "read_portrait", "update_portrait", "read_self_note", "update_self_note"):
         assert req in tools
 
+    print("\n=== 10. 多 AI 并发写入共享成长镜像册（文件锁 + 原子落盘压测） ===")
+    from concurrent.futures import ThreadPoolExecutor
+
+    before_snaps = len(store_a.read_portrait(include_history=True)["snapshots"])
+
+    def _concurrent_writer(idx: int) -> str:
+        st = store_a if idx % 2 == 0 else store_b
+        res = st.write_portrait(
+            f"# 并发测试页 #{idx}\n多 AI 同时写入共享画像零覆盖验证内容 {idx}",
+            author=f"Concurrent-AI-{idx}",
+            summary=f"并发写入 #{idx}",
+        )
+        return res["snapshot_file"]
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        snap_files = list(ex.map(_concurrent_writer, range(4)))
+    assert len(set(snap_files)) == 4, f"并发快照重名覆盖: {snap_files}"
+    after_port = store_a.read_portrait(include_history=True)
+    assert len(after_port["snapshots"]) == before_snaps + 4
+    meta_json = json.loads((TMP_HOME / "portrait_meta.json").read_text(encoding="utf-8"))
+    assert meta_json["latest_snapshot"] in snap_files
+    print(f"4 线程并发写共享 portrait.md + portrait_meta.json 零损毁、零覆盖 PASS ({snap_files})")
+
     shutil.rmtree(TMP_HOME, ignore_errors=True)
-    print("\nALL v2.0.0 ARCHITECTURE CHECKS PASSED!")
+    print("\nALL v2.0.1 ARCHITECTURE & HARDENING CHECKS PASSED!")
 
 
 if __name__ == "__main__":

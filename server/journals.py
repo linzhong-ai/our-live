@@ -1,5 +1,6 @@
 """
-our-live 不可变快照 Markdown 手记统一引擎（v1.4.0）：
+our-live 不可变快照 Markdown 手记统一引擎（v2.0.1 · 跨平台文件锁 + 原子落盘加固）：
+- _file_lock & _atomic_write_text：保障多 AI 并发更新共享 portrait.md / portrait_meta.json 零竞态、零半截写入；
 - SnapshotJournal：复用不可变快照归档、历史清单、路径穿越校验逻辑；
 - PortraitJournal：共享成长镜像册（portrait.md + portraits/ + 全局同步元数据 portrait_meta.json）；
 - SelfNoteJournal：当前 AI 专属自主「自我认知与关系手记」（self_note.md + self_notes/）。
@@ -8,10 +9,14 @@ our-live 不可变快照 Markdown 手记统一引擎（v1.4.0）：
 from __future__ import annotations
 
 import json
+import os
 import re
+import time
+import uuid
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterator
 
 from config import (
     PORTRAIT_ANCHORS_THRESHOLD,
@@ -31,13 +36,68 @@ def safe_slug(raw: str, max_len: int = 40, fallback: str = "AI") -> str:
     return cleaned[:max_len] or fallback
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """写同目录临时文件 + fsync + os.replace 原子替换，杜绝并发读取到半截文件或损毁 JSON。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+@contextmanager
+def _file_lock(lock_path: Path, timeout: float = 5.0, stale_seconds: float = 30.0) -> Iterator[None]:
+    """纯标准库跨平台原子文件锁（O_CREAT | O_EXCL），带过期死锁自清理，串行化多 AI 共享文件写入。"""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    deadline = time.monotonic() + timeout
+    fd: int | None = None
+    while True:
+        try:
+            fd = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_RDWR)
+            os.write(fd, f"{os.getpid()} {time.time():.3f}\n".encode("ascii"))
+            break
+        except FileExistsError:
+            try:
+                age = time.time() - lock_path.stat().st_mtime
+                if age > stale_seconds:
+                    lock_path.unlink(missing_ok=True)
+                    continue
+            except OSError:
+                pass
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"等待共享手记写锁超时（{timeout}s）：{lock_path}")
+            time.sleep(0.025)
+    try:
+        yield
+    finally:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        try:
+            lock_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 class SnapshotJournal:
-    """通用的「当前页 Markdown + 不可变时间戳归档目录」基础引擎，统一路径安全与快照管理。"""
+    """通用的「当前页 Markdown + 不可变时间戳归档目录」基础引擎，统一原子落盘、路径安全与快照管理。"""
 
     def __init__(self, current_path: Path, archive_dir: Path, header_keys: tuple[str, ...]) -> None:
         self.current_path = Path(current_path)
         self.archive_dir = Path(archive_dir)
         self.header_keys = header_keys
+        self.lock_path = self.current_path.with_suffix(".lock")
 
     def read_text(self) -> str:
         if not self.current_path.exists():
@@ -75,10 +135,11 @@ class SnapshotJournal:
         text = target.read_text(encoding="utf-8").strip()
         return {"filename": safe_name, "path": str(target), "chars": len(text), "content": text}
 
-    def save_with_snapshot(self, full_doc: str, stem_suffix: str = "") -> tuple[str, Path]:
+    def save_with_snapshot_unlocked(self, full_doc: str, stem_suffix: str = "") -> tuple[str, Path]:
+        """在调用方持有 self.lock_path 锁的前提下，原子更新当前页并写入不冲突的不可变快照。"""
         self.current_path.parent.mkdir(parents=True, exist_ok=True)
         self.archive_dir.mkdir(parents=True, exist_ok=True)
-        self.current_path.write_text(full_doc, encoding="utf-8")
+        _atomic_write_text(self.current_path, full_doc)
 
         file_stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
         base_name = f"{file_stamp}_{stem_suffix}" if stem_suffix else file_stamp
@@ -89,15 +150,15 @@ class SnapshotJournal:
             snap_name = f"{base_name}_{seq}.md"
             snap_path = self.archive_dir / snap_name
             seq += 1
-        snap_path.write_text(full_doc, encoding="utf-8")
+        _atomic_write_text(snap_path, full_doc)
         return snap_name, snap_path
 
 
 class PortraitJournal:
     """
     多 AI 共享「成长镜像册（User Portrait）」管理器：
-    - 写入 ~/.our-live/portrait.md 与 ~/.our-live/portraits/ 不可变快照；
-    - 同步维护全局共享元数据 ~/.our-live/portrait_meta.json，彻底消除多 AI 之间最新执笔人/时间状态分叉。
+    - 全程持有跨平台文件锁 + 原子替换写入 ~/.our-live/portrait.md、portraits/ 与 portrait_meta.json；
+    - 多 AI 并发写入时自动串行排队，历代快照零覆盖、元数据零损毁。
     """
 
     def __init__(self, store: MemoryStore, portrait_path: Path, portraits_dir: Path) -> None:
@@ -113,7 +174,6 @@ class PortraitJournal:
                     return data
             except Exception:
                 pass
-        # 若尚未生成 portrait_meta.json，则从 portraits/ 最新快照文件头实时解析，保证跨 AI 状态一致
         snaps = self.journal.list_snapshots()
         if snaps:
             latest = snaps[0]
@@ -130,7 +190,7 @@ class PortraitJournal:
             }
         return {}
 
-    def _write_shared_meta(self, ts_iso: str, author: str, snap_name: str, summary: str) -> None:
+    def _write_shared_meta_unlocked(self, ts_iso: str, author: str, snap_name: str, summary: str) -> None:
         payload = {
             "last_portrait_at": ts_iso,
             "last_portrait_author": author,
@@ -138,8 +198,7 @@ class PortraitJournal:
             "summary": summary.strip(),
         }
         try:
-            self.meta_path.parent.mkdir(parents=True, exist_ok=True)
-            self.meta_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            _atomic_write_text(self.meta_path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
         except Exception:
             pass
 
@@ -219,8 +278,9 @@ class PortraitJournal:
         )
         full_doc = ("\n".join(meta_lines) + "\n\n" + body + "\n") if "执笔 AI" not in body[:240] else (body + "\n")
 
-        snap_name, snap_path = self.journal.save_with_snapshot(full_doc, stem_suffix=safe_slug(author_clean))
-        self._write_shared_meta(ts_iso, author_clean, snap_name, summary)
+        with _file_lock(self.journal.lock_path):
+            snap_name, snap_path = self.journal.save_with_snapshot_unlocked(full_doc, stem_suffix=safe_slug(author_clean))
+            self._write_shared_meta_unlocked(ts_iso, author_clean, snap_name, summary)
 
         with self.store._connect() as conn:
             self.store._set_meta(conn, "effective_core_updates_since_portrait", "0")
@@ -242,7 +302,7 @@ class PortraitJournal:
 
 
 class SelfNoteJournal:
-    """当前 AI 专属自主维护的「自我认知与关系手记（self_note.md + self_notes/）」管理器。"""
+    """当前 AI 专属自主维护的「自我认知与关系手记（self_note.md + self_notes/）」管理器（含原子落盘与写锁）。"""
 
     def __init__(self, store: MemoryStore, self_note_path: Path, self_notes_dir: Path) -> None:
         self.store = store
@@ -332,7 +392,9 @@ class SelfNoteJournal:
         )
         full_doc = ("\n".join(meta_lines) + "\n\n" + body + "\n") if "执笔 AI" not in body[:200] else (body + "\n")
 
-        snap_name, snap_path = self.journal.save_with_snapshot(full_doc)
+        with _file_lock(self.journal.lock_path):
+            snap_name, snap_path = self.journal.save_with_snapshot_unlocked(full_doc)
+
         with self.store._connect() as conn:
             self.store._set_meta(conn, "anchors_since_self_note", "0")
             self.store._set_meta(conn, "portrait_updates_since_self_note", "0")
