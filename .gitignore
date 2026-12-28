@@ -23,6 +23,7 @@ __pycache__/
 *$py.class
 .pytest_cache/
 tests/_tmp_test_data/
+tests/_tmp_test_home/
 
 # --- OS / Editor junk ---
 .DS_Store
