@@ -73,6 +73,8 @@ else:
 CORE_MEMORY_PATH = DATA_DIR / "core_memory.md"
 DB_PATH = DATA_DIR / "memory.db"
 AGENT_META_PATH = DATA_DIR / "agent.json"
+SELF_NOTE_PATH = DATA_DIR / "self_note.md"
+SELF_NOTES_DIR = DATA_DIR / "self_notes"
 
 # --- 本地离线模型路径（优先环境变量 -> 全局共享 ~/.our-live/models -> 插件内置旧路径） ---
 _ENV_MODEL_DIR = os.environ.get("OUR_LIVE_MODEL_DIR", "").strip()
@@ -129,3 +131,11 @@ PORTRAIT_MIN_CORE_CHANGE_RATIO = float(os.environ.get("OUR_LIVE_PORTRAIT_MIN_CHA
 PORTRAIT_CORE_UPDATES_THRESHOLD = int(os.environ.get("OUR_LIVE_PORTRAIT_CORE_UPDATES", "3"))
 # 深度共鸣触发：累计 >= 4 条新情感锚点 且 至少经历 >= 1 轮有效深层记忆更新
 PORTRAIT_ANCHORS_THRESHOLD = int(os.environ.get("OUR_LIVE_PORTRAIT_ANCHORS", "4"))
+
+# --- AI 自主维护的「自我认知与关系手记（self_note.md）」极低频自省参数 ---
+# 篇幅软上限（轻度开场注入，严控噪音与 Token 开销）
+SELF_NOTE_SOFT_LIMIT_CHARS = int(os.environ.get("OUR_LIVE_SELF_NOTE_SOFT_LIMIT", "600"))
+# 仅由真实情感锚点（category="anchor"）或成长镜像册更新驱动（写代码/修报错永不触发）
+SELF_REFLECTION_ANCHORS_THRESHOLD = int(os.environ.get("OUR_LIVE_SELF_REFLECTION_ANCHORS", "3"))
+# 是否在 SessionStart 开场轻度注入当前 AI 自己的 self_note.md（默认开启，设为 0 关闭；绝不向其他 AI 透传）
+INJECT_SELF_NOTE_AT_START = os.environ.get("OUR_LIVE_INJECT_SELF_NOTE", "1").strip().lower() not in ("0", "false", "no")

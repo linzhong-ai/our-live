@@ -4,6 +4,29 @@
 
 ---
 
+## [v2.0.0] - 2026-12-28（二代三轴心智架构 · 自主「自我与关系手记」+ 服务端模块化重构）
+
+### 相比 `v1.3.0` 的核心升级
+1. **三轴心智模型成型：新增 AI 自主维护的「自我认知与关系手记（`self_note.md`）」**
+   - 与 `core_memory.md / memory.db`（共同经历与事实）及根目录共享的 `portrait.md`（多 AI 眼中的用户）构成完整三轴：
+     - 存放于各 AI 专属目录 `~/.our-live/agents/<agent_id>/self_note.md` 与永久快照目录 `self_notes/`，**仅轻度注入给当前 AI 自己（正文软上限 600 字，绝不向其他 AI 透传）**；
+     - **慢变量极低频触发**：仅由真实情感锚点（`category="anchor"` 累计 `≥ 3` 条）或成长镜像册更新驱动（写代码、修报错永远不触发）；
+     - **自主权与反表演铁律**：新增 `skills/self-reflection/SKILL.md` 与 `read_self_note` / `update_self_note` 工具——AI 自主决定自我定位与关系距离，若无质变可直接传 `keep_unchanged=True` 仅重置计数、拒绝凑字数与假演戏。
+2. **服务端彻底模块化重构（告别单文件上帝类）**
+   - 将原 `1,149` 行 `server/store.py` 清晰拆解为 3 个高内聚模块：
+     - `server/store.py`（`500` 行）：纯 SQLite `WAL` 核心 CRUD、零消耗懒归档与高水位睡眠状态机；
+     - `server/peers.py`（`323` 行）：跨 AI 物理只读串门引擎（`mode=ro` + `PRAGMA query_only=ON`）；
+     - `server/journals.py`（`352` 行）：通用不可变快照 Markdown 手记引擎，统一驱动成长镜像册与自我手记。
+3. **跨 AI 共享成长镜像册全局元数据同步（`portrait_meta.json`）**
+   - 在 `~/.our-live/portrait_meta.json` 维护全局最新执笔人与时间戳（缺失时自动从 `portraits/` 最新快照头解析），彻底消除多个 AI 各自本地数据库元数据分叉问题。
+4. **开场单通知优先级闸门 & MCP 接口收敛 & 规则瘦身 55%**
+   - `SessionStart` 钩子加入**单通知优先级闸门**：一次开场最多只浮出 1 条维护提醒（优先级 `sleep` > `portrait` > `self_reflection`），彻底杜绝提示词疲劳；
+   - **API 收敛（SemVer 2.0 清理）**：将 `read_portrait_snapshot` 合并入 `read_portrait(include_history=False, snapshot_filename="")`，与 `read_self_note` 保持完全对称，MCP 工具稳定在 **15 个高内聚零冗余工具**；
+   - `rules/AGENTS.md` 精简瘦身 **55%**（`2,559` 字 → `1,164` 字），所有详尽流程下沉至 3 个平时 0 开销的按需 `SKILL.md`；
+   - 新增环境变量 `OUR_LIVE_SELF_NOTE_SOFT_LIMIT`、`OUR_LIVE_SELF_REFLECTION_ANCHORS`、`OUR_LIVE_INJECT_SELF_NOTE`；老库 100% 无损自动迁移。
+
+---
+
 ## [v1.3.0] - 2026-12-27（统一根目录 `~/.our-live/` · 各 AI 独立日记本自写 + 跨 AI 只读串门）
 
 ### 相比 `v1.2.0` 的核心升级

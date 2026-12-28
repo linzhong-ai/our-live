@@ -1,101 +1,96 @@
-# Our Live · Local Brain-Inspired Long-Term Memory for AI Agents (v1.3.0)
+# Our Live · Local Brain-Inspired Long-Term Memory for AI Agents (v2.0.0)
 
 [简体中文](README.md) | **English** | [Full Changelog](CHANGELOG.md)
 
-> **Local, 100% offline, brain-inspired persistent memory** — unified `~/.our-live/` home with **per-AI private notebooks (own-write) + strict read-only cross-AI peer awareness**, Ebbinghaus forgetting curve, `1.6×` emotional anchor boost, offline INT8 ONNX semantic + BM25 hybrid retrieval, zero-cron high-watermark auto-sleep, and a **multi-AI co-authored Growth Mirror Portrait**.
+> **Local, brain-inspired persistent memory for AI agents** — unified `~/.our-live/` home with a **Three-Axis Mind** (**① per-AI private experiences + read-only cross-AI peer awareness**, **② multi-AI co-authored Growth Mirror Portrait**, and **③ autonomous Self & Relationship Reflection Note**), powered by Ebbinghaus decay (`1.6×` emotional anchor boost), local CPU INT8 ONNX semantic + BM25 recall, and zero-cron high-watermark auto-sleep.
 >
-> Built natively for **[Antigravity](https://antigravity.google/)**, and powered by standard **MCP (stdio)** across **DeepSeek Harness (DSH)**, **Claude Code / Claude Desktop**, **OpenAI Codex**, **Cursor**, **Windsurf**, and **Cherry Studio** — every AI keeps its own notebook without persona bleed while staying seamlessly aware of what you recently shared with other AIs.
+> Built natively for **[Antigravity](https://antigravity.google/)**, and powered by standard **MCP (stdio)** across **DeepSeek Harness (DSH)**, **Claude Code / Claude Desktop**, **OpenAI Codex**, **Cursor**, **Windsurf**, and **Cherry Studio** — your main LLM chats as usual while **all memory storage and semantic retrieval compute stay 100% on your local machine**.
 
 ---
 
 ## 📑 Table of Contents
 
-- [🆕 What's New in `v1.3.0` (Compared to `v1.2.0`)](#whats-new)
+- [🆕 What's New in `v2.0.0` (Compared to `v1.3.0`)](#whats-new)
 - [🏆 Why Our Live? (Key Advantages)](#advantages)
-- [🪄 Zero-Code Setup, Upgrade & Multi-AI Peer Awareness](#beginner-guide)
-- [🌐 Multi-AI Private Notebooks & Cross-Platform Guide](#multi-platform)
-- [✨ Unified Home Architecture, Isolation & Math Model](#architecture)
+- [🪄 Zero-Code Setup, Single-Codebase Multi-AI & Upgrade](#beginner-guide)
+- [🌐 Three-Axis Storage Topology & Cross-Platform Config](#multi-platform)
+- [✨ Architecture, Priority Gate & Math Model](#architecture)
 - [💻 Manual CLI Installation](#manual-install)
-- [🧰 Built-In 14 MCP Tools & 2 Companion Skills](#mcp-tools)
+- [🧰 Built-In 15 MCP Tools & 3 On-Demand Skills](#mcp-tools)
 - [🎨 Customization & Parameter Tuning](#customization)
 - [📁 Repository Structure & Privacy](#structure-privacy)
 
 ---
 
 <a id="whats-new"></a>
-## 🆕 What's New in `v1.3.0` (Compared to `v1.2.0`)
+## 🆕 What's New in `v2.0.0` (Compared to `v1.3.0`)
 
-> Quick summary of how `v1.3.0` improves upon `v1.2.0`. For the complete timeline (`v1.2.0` / `v1.1.0` / `v1.0.0`), see **[CHANGELOG.md](CHANGELOG.md)**.
+> Quick summary of how `v2.0.0` elevates `v1.3.0`. See the full history (`v1.0` → `v2.0`) in **[CHANGELOG.md](CHANGELOG.md)**.
 
-| Area | `v1.2.0` (Previous) | `v1.3.0` (Current) | Why It's Better |
+| Area | `v1.3.0` (Previous) | `v2.0.0` (2nd-Gen Modular Architecture) | Why It's Better |
 | :--- | :--- | :--- | :--- |
-| **Multi-AI Storage Layout** | Defaulted to per-install `PLUGIN_ROOT/data`, causing fragmented DBs across installs or persona bleed if shared directly | **Unified `~/.our-live/` root + per-AI private notebooks (`agents/<agent_id>/`)** + shared model cache (`~/.our-live/models/`) | All AIs on one computer automatically share one home regardless of install path; 23 MB ONNX model downloaded once; zero write conflicts or persona bleed |
-| **Cross-AI Peer Awareness** | Required manual shared path with mixed writes | **Physical Own-Write / Peer-Read isolation** (SQLite `mode=ro` + `PRAGMA query_only=ON`) + Top-3 read-only peer highlights surfaced in `SessionStart` & `read_core_memory()` | Switching from Antigravity to DeepSeek / Claude feels continuous without repeating context, while never impersonating peers or mutating their memories |
-| **Cross-AI Recall & Tools** | 12 tools, single-DB recall only | **14 MCP tools**: adds `list_agents()` & `read_peer_memories()`; `recall_memory(scope="all")` searches self + all peers with `agent_name` & `read_only` tags | One semantic query searches across every AI notebook on your PC; fixed retention-first sorting so emotional anchors never get clipped by batch timestamps |
-| **Growth Mirror Album Focus** | Occasional AI self-biography drift | **Explicit user-centric rule** (*portrait is about the USER in the AI's eyes, never an AI autobiography*), hosted centrally at `~/.our-live/portrait.md` + `portraits/` with `OUR_LIVE_AGENT_NAME` fallback | Multiple AIs co-author signed perspectives of you in one unified album |
-| **Upgrade Experience** | — | **`install.py` auto-migrates legacy `data/` & models losslessly** (legacy files preserved) + auto-fallback for in-place code updates | Zero data loss upgrading from `v1.0`–`v1.2` |
+| **Three-Axis Companion Mind** | Only experiences (`memory.db`) & user portrait (`portrait.md`) | **Adds Autonomous "Self & Relationship Reflection Note"** (`agents/<id>/self_note.md` + `self_notes/` snapshots) | Lets each AI organically evolve its own positioning & honest sense of the relationship — slow emotional-anchor trigger, anti-performative, supports `keep_unchanged=True` |
+| **Modular Server Refactor** | Monolithic 1,149-line `store.py` | **Decomposed into `store.py` + `peers.py` + `journals.py`** | Single-responsibility modules, shared immutable-snapshot engine, smaller & cleaner codebase |
+| **Global Portrait Metadata Sync** | Per-agent local DB `meta` drifted on `last_portrait_author` | **Shared `~/.our-live/portrait_meta.json`** (with live snapshot-header fallback) | Every AI immediately sees the true latest portrait author & snapshot |
+| **Anti-Nag Notification Gate** | Multiple watermarks could fire together | **Single-Priority Gate in `SessionStart`** (`sleep` > `portrait` > `self_reflection`) | At most 1 quiet maintenance hint per session — zero prompt fatigue |
+| **Lean Tools & Rules** | 16 tools; 2,559-char `AGENTS.md` | **15 symmetric tools** (`read_portrait_snapshot` merged into `read_portrait`); **`AGENTS.md` trimmed `-55%` (~1,164 chars)** | Detailed procedures live in 3 zero-idle-cost `SKILL.md` files; cleaner tool selection for all models |
 
 ---
 
 <a id="advantages"></a>
 ## 🏆 Why Our Live? (Key Advantages)
 
-1. **🤝 Own-Write Notebooks + Read-Only Cross-AI Companionship**: Every AI writes only to `~/.our-live/agents/<agent_id>/` and reads sibling AIs strictly in SQLite read-only mode — continuous life awareness across platforms with zero persona bleed or overwrite risk.
-2. **🧠 Brain-Like Forgetting & Emotional Weighting**: Modified Ebbinghaus decay + Hebbian reinforcement + **`1.6×` Emotional Anchor boost** keeps meaningful reflections vivid while letting trivia archive cleanly.
-3. **🪞 Multi-AI Co-Authored Growth Mirror Album**: Centralized at `~/.our-live/portrait.md` + `portraits/`, grounded in concrete memories (strict anti-Barnum rules) with mandatory AI attribution and immutable snapshots.
-4. **⚡ 100% Offline & Millisecond Speed**: Pure-stdlib `SessionStart` hook runs in `< 70 ms`; single shared 23 MB INT8 ONNX model runs on CPU in **~1.5 ms** with `jieba` BM25 and cosine noise-floor cutoff.
-5. **🌙 Zero-Cron Dual-Stage High-Watermark Triggers**: Zero-token local decay pruning + pressure-driven sleep consolidation + single-rewrite-proof portrait cascade.
-6. **🛡️ Warm Yet Respectful Boundaries**: Anti-Stereotyping Principle, Scene Isolation, and Peer-Read Etiquette (know the context, never impersonate another AI).
-7. **🔒 Total Local Privacy & Zero-Code Setup**: Plain Markdown + SQLite in `~/.our-live/`, zero cloud upload, prompt-driven AI installation.
+1. **🧭 Complete Three-Axis Brain**: **Experiences** (Ebbinghaus decay + Hebbian boost + `1.6×` Emotional Anchors) + **Shared Growth Mirror Album** (multi-AI signed perspectives of the user) + **Private Autonomous Self Note** (AI's own evolving reflection, never an external roleplay script).
+2. **🤝 Per-AI Private Notebooks + Physical Read-Only Peer Awareness**: Unified `~/.our-live/` root where each AI writes only to `agents/<id>/` and reads sibling AIs via SQLite `mode=ro` + `PRAGMA query_only=ON` — seamless life continuity across tools with zero persona bleed.
+3. **⚡ Local Storage & Local CPU Compute**: Your primary LLM runs as usual, while **all memory files (Markdown + SQLite) and semantic retrieval run locally on your CPU** — zero third-party memory cloud, zero extra Embedding API cost, single shared 23 MB INT8 ONNX model (`~1.5 ms` hot recall, `< 75 ms` startup hook).
+4. **🌙 Zero-Cron Watermarks + Single-Priority Gate**: Zero brittle cron jobs, zero wasted offline runs, single-rewrite-proof portrait cascade, and at most one maintenance reminder per session.
+5. **🛡️ Warm Yet Respectful Boundaries**: Anti-Stereotyping Principle (*memory is meant to catch you, never to box you in*), Scene Isolation, Anti-Barnum Grounding, and Anti-Performative Honesty.
+6. **🔒 Total Transparency & Zero-Code AI Setup**: Plain Markdown + SQLite outside the repo in `~/.our-live/`; paste one prompt to let your AI install or upgrade cleanly.
 
 ---
 
 <a id="beginner-guide"></a>
-## 🪄 Zero-Code Setup, Upgrade & Multi-AI Peer Awareness
+## 🪄 Zero-Code Setup, Single-Codebase Multi-AI & Upgrade
 
 ### Option 1: New User — Antigravity (Native Full Experience)
 
-> Please install `https://github.com/linzhong-ai/our-live` on my computer:
-> 1. Clone the repository and run `python install.py` (add `--mirror modelscope` if HuggingFace is slow) to deploy to Antigravity's plugins directory and initialize `~/.our-live` with my `gemini-antigravity` notebook;
-> 2. Run `tests/verify_our_live.py` to confirm all checks pass without overwriting existing memories;
-> 3. Tell me how to verify once installed.
+> Install `https://github.com/linzhong-ai/our-live` (`v2.0.0`) on my computer: clone the repo, run `python install.py` (add `--mirror modelscope` in mainland China) to deploy to Antigravity's global plugins folder and initialize `~/.our-live/`, verify all 9 checks in `tests/verify_our_live.py` pass without overwriting existing memories, and tell me how to verify after restarting.
 
-### Option 2: Add a 2nd AI (DeepSeek Harness / Claude Code / Codex / Cursor) with Its Own Notebook + Read-Only Peer Awareness
+### Option 2: Connect a 2nd AI Using One Single Runtime Codebase (No Duplicate Install!)
 
-> I already have `our-live v1.3.0` installed with unified home `~/.our-live` (code in `~/.gemini/config/plugins/our-live` or my custom folder). Please connect yourself with **your own private notebook** and **read-only peer awareness** of other AIs:
-> 1. Reuse the existing `.venv` Python and `server/memory_mcp.py` to register stdio MCP server `our-live-memory`, setting `OUR_LIVE_HOME` to `~/.our-live`, `OUR_LIVE_AGENT_ID` to your unique slug (e.g., `deepseek-harness` / `claude-code` / `codex`), and `OUR_LIVE_AGENT_NAME` to your real display name;
-> 2. Load `rules/AGENTS.md` (and note `skills/sleep-consolidate/SKILL.md` + `skills/user-portrait/SKILL.md`) into your global rules; if your platform has no `SessionStart` hook, add: *"At the start of every new conversation, silently call `read_core_memory()` to load your core memory and recent read-only peer highlights."*
-> 3. Reload and call `list_agents()` and `read_peer_memories()` to confirm you see yourself (`read_write`) and sibling AIs (`read_only`).
+> I already installed `our-live v2.0.0` at `~/.gemini/config/plugins/our-live` with unified home `~/.our-live`. Reuse that exact `.venv` Python and `server/memory_mcp.py` to register stdio MCP server `our-live-memory`, setting `OUR_LIVE_HOME` to `~/.our-live`, `OUR_LIVE_AGENT_ID` to your unique slug (e.g., `deepseek-harness` / `claude-code` / `codex`), and `OUR_LIVE_AGENT_NAME` to your real display name. Load `rules/AGENTS.md` (and note the 3 skills in `skills/`); if there is no `SessionStart` hook, silently call `read_core_memory()` on Turn 1. Verify with `list_agents()` and `memory_stats()`.
 
 ### Option 3: Standalone Setup (Without Antigravity)
 
-> Clone `https://github.com/linzhong-ai/our-live` to a permanent local folder (e.g., `~/our-live`), run `python install.py --in-place --agent-id <your-id> --agent-name "<Your Name>"`, register the printed MCP server config, load `rules/AGENTS.md`, and verify with `memory_stats()` and `list_agents()`.
+> Clone `https://github.com/linzhong-ai/our-live` to a permanent folder (e.g., `~/our-live`), run `python install.py --in-place --agent-id <id> --agent-name "<Display Name>"`, register the printed MCP config, load `rules/AGENTS.md`, and verify with `memory_stats()`.
 
-### Option 4: Lossless Upgrade from `v1.0`–`v1.2` to `v1.3.0`
+### Option 4: Lossless Upgrade from `v1.0`–`v1.3` to `v2.0.0`
 
-> Back up my existing `data/` folder, pull the latest `https://github.com/linzhong-ai/our-live`, re-run `python install.py` (or `--in-place --agent-id <id> --agent-name "<name>"`) to losslessly migrate existing memories, portraits, and model weights into `~/.our-live/`, and verify with `tests/verify_our_live.py`.
+> Back up my existing memory data first, pull `https://github.com/linzhong-ai/our-live` (`v2.0.0`), run `python install.py` (or `--in-place`) to migrate losslessly to the modular `v2.0.0` architecture, and verify all 9 checks in `tests/verify_our_live.py`.
 
 ---
 
 <a id="multi-platform"></a>
-## 🌐 Multi-AI Private Notebooks & Cross-Platform Guide
+## 🌐 Three-Axis Storage Topology & Cross-Platform Config
 
 ```text
 ~/.our-live/
 ├── models/
-│   └── bge-small-zh-v1.5/            # Single shared 23 MB offline ONNX model
-├── portrait.md                        # Shared Growth Mirror Album latest page (about the user)
-├── portraits/                         # Immutable signed archive across all AIs
-│   ├── 2026-12-27_1838_Gemini-Antigravity.md
-│   └── 2026-12-27_1916_DeepSeek-Harness.md
-└── agents/                            # Per-AI private R/W notebooks; strictly read-only to peers
-    ├── gemini-antigravity/            # agent.json + core_memory.md + memory.db
-    └── deepseek-harness/              # agent.json + core_memory.md + memory.db
+│   └── bge-small-zh-v1.5/            # Single shared 23 MB offline INT8 ONNX model
+├── portrait.md                        # [Axis 2] Shared Growth Mirror Album (about the user)
+├── portrait_meta.json                 # Shared global latest author / timestamp sync
+├── portraits/                         # Immutable signed snapshots across all AIs
+└── agents/                            # [Axis 1 & 3] Per-AI R/W notebooks; RO to peers
+    ├── gemini-antigravity/
+    │   ├── agent.json
+    │   ├── core_memory.md             # Own Core Cortex (2500-char soft limit)
+    │   ├── memory.db                  # Own Working Hippocampus + Cold Archive (WAL)
+    │   ├── self_note.md               # [Axis 3] Own autonomous Self Note (never shared with peers)
+    │   └── self_notes/                # Immutable self-reflection history
+    └── deepseek-harness/              # Independent sibling notebook, zero persona bleed
 ```
 
-### Universal MCP Config (Only Change `OUR_LIVE_AGENT_ID` & `OUR_LIVE_AGENT_NAME` per AI)
-
-**Standard JSON** (Antigravity, Claude, Cursor, Windsurf, Cline, Cherry Studio):
+### Universal MCP Config (Reuse One Codebase; Change Only `OUR_LIVE_AGENT_ID` & `OUR_LIVE_AGENT_NAME`)
 
 ```json
 {
@@ -113,55 +108,41 @@
   }
 }
 ```
-*(On Windows, use `C:\\path\\to\\our-live\\.venv\\Scripts\\python.exe` and `C:\\Users\\<user>\\.our-live`.)*
-
-**TOML** (OpenAI Codex CLI `~/.codex/config.toml`):
-
-```toml
-[mcp_servers.our-live-memory]
-command = "C:/path/to/our-live/.venv/Scripts/python.exe"
-args = ["-X", "utf8", "C:/path/to/our-live/server/memory_mcp.py"]
-
-[mcp_servers.our-live-memory.env]
-PYTHONIOENCODING = "utf-8"
-OUR_LIVE_HOME = "C:/Users/<user>/.our-live"
-OUR_LIVE_AGENT_ID = "codex"
-OUR_LIVE_AGENT_NAME = "Codex"
-```
+*(Windows: `C:\\path\\to\\our-live\\.venv\\Scripts\\python.exe` and `C:\\Users\\<user>\\.our-live`. Codex CLI uses TOML `[mcp_servers.our-live-memory]` in `~/.codex/config.toml`.)*
 
 ---
 
 <a id="architecture"></a>
-## ✨ Unified Home Architecture, Isolation & Math Model
+## ✨ Architecture, Priority Gate & Math Model
 
 ```mermaid
 flowchart LR
     subgraph Root["Unified Home ~/.our-live/"]
-        Model["Shared Offline Model<br/>models/bge-small-zh-v1.5<br/>(23MB INT8 ONNX)"]
-        A["Agent A Notebook<br/>agents/gemini-antigravity/<br/>core_memory.md + memory.db"]
-        B["Agent B Notebook<br/>agents/deepseek-harness/<br/>core_memory.md + memory.db"]
-        Portrait["Shared Growth Mirror Album<br/>portrait.md + portraits/<br/>(Signed Immutable Archive)"]
+        Model["Shared Offline Model<br/>models/bge-small-zh-v1.5"]
+        A["Agent A Private Dir<br/>core_memory + memory.db<br/>+ private self_note.md"]
+        B["Agent B Private Dir<br/>core_memory + memory.db<br/>+ private self_note.md"]
+        Portrait["Shared Growth Mirror Album<br/>portrait.md + portrait_meta.json<br/>+ portraits/ Archive"]
     end
 
     AG["Antigravity (Gemini)"] -->|"Read / Write"| A
-    AG -.->|"Strict Read-Only (SQLite mode=ro)"| B
-    AG -->|"Co-Author Signed User Portrait"| Portrait
+    AG -.->|"SQLite mode=ro Peer Read<br/>(never reads peer self_note)"| B
+    AG -->|"Co-Author User Portrait"| Portrait
 
     DSH["DeepSeek Harness / Claude / Codex"] -->|"Read / Write"| B
-    DSH -.->|"Strict Read-Only (SQLite mode=ro)"| A
-    DSH -->|"Co-Author Signed User Portrait"| Portrait
+    DSH -.->|"SQLite mode=ro Peer Read<br/>(never reads peer self_note)"| A
+    DSH -->|"Co-Author User Portrait"| Portrait
 ```
 
-### Mathematical Model
+### Mathematical Model & Anti-Nag Gate
 
-- **Memory Stability** (importance $I \in [1, 5]$, recall count $n$, emotional anchor multiplier $\gamma_{\text{anchor}} = 1.6$):
+- **Memory Stability** ($I \in [1, 5]$, recall count $n$, emotional anchor $\gamma_{\text{anchor}} = 1.6$):
   $$S = S_0 \cdot (1 + 0.8 I) \cdot (1 + 0.5 \ln(1 + n)) \cdot \gamma$$
-- **Retention Score** (after $t$ days, with $+0.08 \cdot e^{-t/S}$ boost for `anchor` memories):
+- **Retention Score** (after $t$ days, $+0.08 \cdot e^{-t/S}$ gentle boost for `anchor` memories):
   $$R(t) = \min\!\left(1.0,\; e^{-t / S} \cdot \left(0.4 + 0.6 \cdot \frac{I}{5} + b_{\text{anchor}}\right)\right)$$
-- **Cross-AI Hybrid Recall Score** (cosine noise-floor cutoff `[0.45, 0.78] -> [0, 1]` + Okapi BM25):
+- **Cross-AI Hybrid Recall Score**:
   $$\text{final} = \text{relevance} \cdot (0.55 + 0.45 \cdot R(t))$$
-- **Single-Rewrite-Proof Portrait Cascade**:
-  Each `update_core_memory` computes $\Delta = 1 - \text{SequenceMatcher}(\text{old}, \text{new})$; edits with $\Delta \ge 0.08$ increment `effective_core_updates` by **at most `+1`** per call.
+- **Single-Rewrite-Proof Portrait Cascade**: $\Delta = 1 - \text{SequenceMatcher}(\text{old}, \text{new}) \ge 0.08$ increments effective core updates by at most `+1` per call.
+- **Single-Priority Session Gate**: `SessionStart` surfaces at most **one** advisory per session (`sleep_due` > `portrait_due` > `self_reflection_due`).
 
 ---
 
@@ -174,37 +155,38 @@ Requires **Python 3.10+**.
 git clone https://github.com/linzhong-ai/our-live.git
 cd our-live
 
-# Antigravity (deploys to ~/.gemini/config/plugins/our-live & links ~/.our-live)
+# Antigravity native install
 python install.py
 
-# Other MCP clients (assigns unique agent notebook under shared ~/.our-live)
+# Other MCP clients (auto-joins ~/.our-live & reuses shared ONNX model)
 python install.py --in-place --agent-id deepseek-harness --agent-name "DeepSeek Harness"
 ```
-*(In mainland China, append `--mirror modelscope` for faster model download.)*
+*(In mainland China, append `--mirror modelscope`.)*
 
 ---
 
 <a id="mcp-tools"></a>
-## 🧰 Built-In 14 MCP Tools & 2 Companion Skills
+## 🧰 Built-In 15 MCP Tools & 3 On-Demand Skills
 
 | Tool | Access Scope | Description |
 | :--- | :---: | :--- |
-| `remember` | Self R/W | Store a working memory in your own notebook (`category="anchor"` `1.6×` boost), auto-deduplicate, return `sleep_status` |
-| `recall_memory` | **Cross-AI** | Hybrid ONNX + BM25 recall; `scope="all"` searches self + all peers (tagged `is_self`/`read_only`; Hebbian boost only on self) |
-| `list_memories` | Self / Peer / All | List memories sorted by live retention (supports `agent_id=""`, `"<peer_id>"`, or `"all"`) |
-| `list_agents` | **Global RO** | List all AI notebooks under `~/.our-live/agents/`, access mode (`read_write` vs `read_only`), counts, and last activity |
-| `read_peer_memories` | **Peer RO** | Read-only peer browsing: aggregated recent highlights across all peers or a named peer's diary + optional `core_memory.md` |
-| `update_memory` | Self R/W | Overwrite an existing memory in your own notebook and refresh its vector |
-| `forget_memory` | Self R/W | Archive to your cold store by default, or delete with `hard_delete=True` |
-| `read_core_memory` | Self + Peer Highlights | Read own `core_memory.md`, run zero-token decay pruning, return watermarks + **recent read-only peer highlights** |
-| `update_core_memory` | Self R/W | Overwrite own `core_memory.md` (2500-char soft advisory) and advance portrait cascade by at most `+1` if diff ≥ 8% |
-| `sleep_consolidate` | Self R/W | Dry-run or apply decay pruning on own working pool and reset sleep watermark on `apply=True` |
-| `read_portrait` | Shared RO | Read latest shared `~/.our-live/portrait.md` + optional full `portraits/` snapshot list |
-| `update_portrait` | Shared Signed Write | Co-author a new **user-centric** portrait page with AI attribution (falls back to `OUR_LIVE_AGENT_NAME`), archiving an immutable snapshot |
-| `read_portrait_snapshot` | Shared RO | Safely read any historical snapshot from `~/.our-live/portraits/` (path-traversal protected) |
-| `memory_stats` | Global Diagnostics | Inspect own identity, memory stats, peer AI list, sleep pressure, and portrait cascade status |
+| `remember` | Self R/W | Store a working memory (`category="anchor"` `1.6×` boost), auto-deduplicate, return `sleep_status` |
+| `recall_memory` | **Cross-AI** | Local CPU ONNX + BM25 recall; `scope="all"` searches self + all peers (strictly read-only on peers) |
+| `list_memories` | Self / Peer / All | List memories sorted by live retention (`agent_id=""`, `"<peer_id>"`, or `"all"`) |
+| `list_agents` | **Global RO** | List all AI notebooks under `~/.our-live/agents/`, access modes, counts, and last activity |
+| `read_peer_memories` | **Peer RO** | Read-only peer browsing (recent highlights or named peer + optional `core_memory.md`; never exposes peer `self_note.md`) |
+| `update_memory` | Self R/W | Overwrite an existing memory and refresh its vector |
+| `forget_memory` | Self R/W | Archive to cold store by default, or delete with `hard_delete=True` |
+| `read_core_memory` | Self + Peer Summary | Read own `core_memory.md` & `self_note.md`, run zero-token pruning, return all watermarks + peer highlights |
+| `update_core_memory` | Self R/W | Overwrite own `core_memory.md` (2500-char soft limit) and advance portrait cascade by at most `+1` if diff ≥ 8% |
+| `sleep_consolidate` | Self R/W | Dry-run or apply decay pruning and reset sleep watermark on `apply=True` |
+| `read_portrait` | Shared RO | Read shared `portrait.md` + global `portrait_meta.json`; supports `include_history=True` and `snapshot_filename` |
+| `update_portrait` | Shared Signed Write | Co-author a user-centric portrait page, archive immutable snapshot, and update `portrait_meta.json` |
+| `read_self_note` | **Self Private** | Read own `self_note.md` & reflection watermark; supports `include_history=True` and `snapshot_filename` |
+| `update_self_note` | **Self Autonomous** | Autonomously update own `self_note.md` + immutable snapshot (or pass `keep_unchanged=True` to reset counter) |
+| `memory_stats` | Global Diagnostics | Inspect own stats, peer roster, and all three watermarks |
 
-Companion Skills: **`sleep-consolidate`** & **`user-portrait`**.
+**3 Zero-Idle-Cost Skills**: `sleep-consolidate`, `user-portrait`, and `self-reflection`.
 
 ---
 
@@ -215,17 +197,18 @@ Companion Skills: **`sleep-consolidate`** & **`user-portrait`**.
 
 | Variable | Default | Purpose |
 | :--- | :---: | :--- |
-| `OUR_LIVE_HOME` | `~/.our-live` | Unified root holding `agents/`, `models/`, `portrait.md`, and `portraits/` |
-| `OUR_LIVE_AGENT_ID` | `default` | Unique notebook directory name for this AI (`gemini-antigravity`, `deepseek-harness`, `claude-code`, etc.) |
-| `OUR_LIVE_AGENT_NAME` | same as `AGENT_ID` | Human-readable peer display name & default portrait author |
-| `OUR_LIVE_PEER_SESSION_TOP_K` | `3` | Number of read-only peer highlights injected at startup / `read_core_memory()` (`0` disables auto-injection) |
-| `OUR_LIVE_DATA_DIR` | *(unset)* | Optional override to run an AI in a standalone isolated single directory |
+| `OUR_LIVE_HOME` | `~/.our-live` | Unified multi-AI root directory |
+| `OUR_LIVE_AGENT_ID` / `OUR_LIVE_AGENT_NAME` | `default` | Unique notebook ID & display/attribution name |
+| `OUR_LIVE_PEER_SESSION_TOP_K` | `3` | Read-only peer highlights surfaced at startup (`0` disables) |
+| `OUR_LIVE_INJECT_SELF_NOTE` | `1` | Lightly inject own `self_note.md` at `SessionStart` (`0` disables) |
+| `OUR_LIVE_SELF_NOTE_SOFT_LIMIT` | `600` | Soft body character limit for `self_note.md` |
+| `OUR_LIVE_SELF_REFLECTION_ANCHORS` | `3` | New emotional anchors required to trigger `self_reflection_due` |
 | `OUR_LIVE_CORE_SOFT_LIMIT` | `2500` | Soft character advisory for `core_memory.md` (`0` disables) |
 | `OUR_LIVE_ANCHOR_MULT` | `1.6` | Half-life multiplier for `category="anchor"` memories |
-| `OUR_LIVE_SLEEP_WRITES` / `_PROMOTE` / `_HIGH_WATERMARK` | `6` / `3` / `12` | High-watermark sleep consolidation thresholds |
-| `OUR_LIVE_PORTRAIT_CORE_UPDATES` / `_ANCHORS` / `_MIN_CHANGE_RATIO` | `3` / `4` / `0.08` | Single-rewrite-proof portrait cascade thresholds |
-| `OUR_LIVE_MODEL_DIR` | `~/.our-live/models/bge-small-zh-v1.5` | Shared local ONNX model folder |
-| `OUR_LIVE_EMBEDDING_MODEL` | `BAAI/bge-small-zh-v1.5` | Model identifier (auto-disables Chinese BGE query prefix for English/multilingual models) |
+| `OUR_LIVE_SLEEP_WRITES` / `_PROMOTE` / `_HIGH_WATERMARK` | `6` / `3` / `12` | Sleep watermark thresholds |
+| `OUR_LIVE_PORTRAIT_CORE_UPDATES` / `_ANCHORS` / `_MIN_CHANGE_RATIO` | `3` / `4` / `0.08` | Portrait cascade thresholds |
+| `OUR_LIVE_MODEL_DIR` / `OUR_LIVE_EMBEDDING_MODEL` | `~/.our-live/models/bge-small-zh-v1.5` | Custom local ONNX model folder & identifier |
+| `OUR_LIVE_DATA_DIR` | *(unset)* | Optional override for isolated single-directory mode |
 
 ### 2. Algorithm Hyperparameters (`server/config.py`)
 
@@ -238,34 +221,38 @@ Companion Skills: **`sleep-consolidate`** & **`user-portrait`**.
 
 ```text
 our-live/
-├── plugin.json                    # Antigravity plugin manifest (v1.3.0)
+├── plugin.json                    # Antigravity plugin manifest (v2.0.0)
 ├── hooks.json                     # SessionStart lifecycle hook config
-├── mcp_config.example.json        # v1.3.0 unified-home MCP config template
+├── mcp_config.example.json        # v2.0.0 unified-home MCP config template
 ├── install.py                     # Cross-platform installer, shared model cache & lossless migrator
 ├── requirements.txt               # Minimal 5-package Python dependencies
 ├── CHANGELOG.md                   # Complete version changelog
 ├── data/
 │   ├── core_memory.example.md     # Starter core memory template
-│   └── portrait.example.md        # Starter Growth Mirror Album template
+│   ├── portrait.example.md        # Starter Growth Mirror Album template
+│   └── self_note.example.md       # Starter autonomous Self & Relationship Note template
 ├── rules/
-│   └── AGENTS.md                  # Anti-stereotyping, scene-isolation, peer-read & portrait rules
+│   └── AGENTS.md                  # Lean 6-rule charter (~1,164 chars)
 ├── skills/
 │   ├── sleep-consolidate/SKILL.md # Sleep replay consolidation workflow
-│   └── user-portrait/SKILL.md     # Multi-AI co-authored user portrait workflow
+│   ├── user-portrait/SKILL.md     # Multi-AI co-authored user portrait workflow
+│   └── self-reflection/SKILL.md   # Autonomous self & relationship reflection workflow
 ├── server/
-│   ├── config.py                  # ~/.our-live home, local_agent.json & watermark env vars
+│   ├── config.py                  # ~/.our-live home, local_agent.json & all env vars
 │   ├── decay.py                   # Pure-stdlib Ebbinghaus decay + Hebbian + anchor boost
-│   ├── embedder.py                # Offline INT8 ONNX embedding engine
+│   ├── embedder.py                # Local CPU INT8 ONNX embedding engine
 │   ├── scoring.py                 # Cross-AI hybrid ONNX semantic + BM25 ranking
-│   ├── store.py                   # SQLite (WAL R/W self + mode=ro peers) & portrait snapshots
-│   ├── session_hook.py            # Pure-stdlib sub-70ms SessionStart injector (zero persona/portrait leak)
-│   └── memory_mcp.py              # Standard stdio MCP server (14 tools, cross-platform)
+│   ├── store.py                   # SQLite (WAL) core store & sleep watermark state machine
+│   ├── peers.py                   # Strict read-only peer reader (mode=ro + query_only)
+│   ├── journals.py                # Unified immutable-snapshot engine (Portrait + SelfNote + portrait_meta.json)
+│   ├── session_hook.py            # Pure-stdlib sub-75ms hook with single-priority gate
+│   └── memory_mcp.py              # Standard stdio MCP server (15 cohesive tools)
 └── tests/
-    └── verify_our_live.py         # 8-part end-to-end test suite (incl. cross-AI read-only verification)
+    └── verify_our_live.py         # 9-part end-to-end architecture & isolation test suite
 ```
 
 ### Privacy & Security
-- Personal memory data lives outside the repo in `~/.our-live/`; `.gitignore` also excludes legacy `data/` real files, `mcp_config.json`, `local_agent.json`, and `.venv/`. Never commit personal memories when forking.
+- Personal memories, portraits, and self-notes live outside the repository in `~/.our-live/`; `.gitignore` also excludes legacy `data/` real files, `mcp_config.json`, `local_agent.json`, and `.venv/`. Never commit personal memory data when forking.
 
 ### License
 Released under the [MIT License](LICENSE). Contributions and PRs are welcome!

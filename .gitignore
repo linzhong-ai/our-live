@@ -1,7 +1,10 @@
 # --- Private user memory & local model weights (NEVER commit!) ---
 data/core_memory.md
 data/portrait.md
+data/portrait_meta.json
 data/portraits/
+data/self_note.md
+data/self_notes/
 data/memory.db
 data/memory.db-wal
 data/memory.db-shm

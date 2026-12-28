@@ -1,5 +1,5 @@
 """
-Our Live 跨平台一键安装脚本（v1.3.0 · Windows / macOS / Linux，仅依赖 Python 3.10+ 标准库）。
+Our Live 跨平台一键安装脚本（v2.0.0 · Windows / macOS / Linux，仅依赖 Python 3.10+ 标准库）。
 
 功能：
 1. 将插件文件部署到 Antigravity 全局插件目录（默认 ~/.gemini/config/plugins/our-live），或在当前目录就地配置；
@@ -49,6 +49,7 @@ COPY_ITEMS = [
     "tests",
     "data/core_memory.example.md",
     "data/portrait.example.md",
+    "data/self_note.example.md",
 ]
 
 
@@ -297,7 +298,7 @@ def main() -> None:
     default_target = Path.home() / ".gemini" / "config" / "plugins" / "our-live"
     default_home = Path.home() / ".our-live"
 
-    parser = argparse.ArgumentParser(description="安装并配置 Our Live v1.3.0 多 AI 共享根目录记忆插件")
+    parser = argparse.ArgumentParser(description="安装并配置 Our Live v2.0.0 三轴类人脑记忆插件")
     parser.add_argument("--target", type=Path, default=default_target, help=f"代码部署目录（默认：{default_target}）")
     parser.add_argument("--in-place", action="store_true", help="直接在当前仓库目录就地配置")
     parser.add_argument("--home", type=Path, default=default_home, help=f"多 AI 统一共享根目录（默认：{default_home}）")
@@ -337,7 +338,7 @@ def main() -> None:
     if not args.skip_verify:
         run_verify(target, py_exe, model_dir)
 
-    print("\n✅ Our Live v1.3.0 安装完成！")
+    print("\n✅ Our Live v2.0.0 安装完成！")
     print(f"   代码目录：{target}")
     print(f"   全电脑统一共享根目录：{shared_home}")
     print(f"   当前 AI 专属日记本（可读可写）：{shared_home / 'agents' / agent_id}")

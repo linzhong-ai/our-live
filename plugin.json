@@ -1,12 +1,13 @@
 {
   "name": "our-live",
   "displayName": "Our Live",
-  "version": "1.3.0",
-  "description": "Local brain-inspired persistent memory plugin with unified shared home (~/.our-live), per-AI private notebooks with read-only cross-AI peer awareness, Ebbinghaus forgetting curve, 1.6x emotional anchor boost, offline INT8 ONNX semantic + BM25 recall, zero-cron high-watermark auto-sleep, and multi-AI co-authored Growth Mirror Portrait.",
+  "version": "2.0.0",
+  "description": "Local brain-inspired persistent memory system with unified ~/.our-live home, per-AI private notebooks + read-only cross-AI peer awareness, Ebbinghaus decay + 1.6x emotional anchor boost, offline INT8 ONNX semantic + BM25 recall, zero-cron high-watermark sleep, multi-AI Growth Mirror Portrait, and autonomous Self & Relationship Reflection Note.",
   "suggestedPrompts": [
     "看看 our-live 现在的记忆状态、所有 AI 伙伴和水位",
     "翻翻其他 AI 伙伴最近记下的我的近况",
     "做一次睡眠重放，整理并压缩最近的记忆",
-    "看看在你眼中的我（成长镜像册）"
+    "看看在你眼中的我（成长镜像册）",
+    "看看你的自我认知与关系手记"
   ]
 }
